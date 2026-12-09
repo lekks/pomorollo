@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pomorollo</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <main>
+    <h1>Pomorollo</h1>
+    <section aria-labelledby="phase">
+      <h2 id="phase">Работа</h2>
+      <p id="clock" role="timer">—:—</p>
+      <p id="status" role="status">Брось кубик, чтобы начать фокус.</p>
+      <div class="buttons">
+        <button id="primary" type="button">Бросить кубик</button>
+        <button id="finish" type="button" disabled>Закончить фокус</button>
+        <button id="skip" type="button" disabled>Закончить отдых</button>
+      </div>
+      <div class="buttons">
+        <button id="self" type="button" disabled>Отвлёкся сам</button>
+        <button id="external" type="button" disabled>Отвлекли</button>
+        <button id="project" type="button" disabled>Закончить проект</button>
+      </div>
+      <p id="stats"></p>
+      <p id="last-project" hidden></p>
+    </section>
+    <details>
+      <summary>Настройки</summary>
+      <form id="settings">
+        <fieldset>
+          <legend>Работа, мин</legend>
+          <label>От <input name="workMin" type="number" min="1" max="240" required></label>
+          <label>До <input name="workMax" type="number" min="1" max="240" required></label>
+        </fieldset>
+        <fieldset>
+          <legend>Отдых, мин</legend>
+          <label>От <input name="restMin" type="number" min="1" max="240" required></label>
+          <label>До <input name="restMax" type="number" min="1" max="240" required></label>
+        </fieldset>
+        <label class="volume">Громкость сигнала <input id="volume" type="range" min="0" max="100" step="5"></label>
+        <div class="buttons">
+          <button type="submit">Сохранить диапазоны</button>
+          <button id="notify" type="button">Включить уведомления</button>
+        </div>
+        <p id="settings-status" role="status"></p>
+      </form>
+    </details>
+  </main>
+</body>
+</html>

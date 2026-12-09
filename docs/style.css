@@ -1,0 +1,18 @@
+:root {
+  color-scheme: light dark;
+  font: 1rem/1.5 system-ui, sans-serif;
+}
+body { margin: 0; padding: 1.25rem; }
+main { max-width: 38rem; margin-inline: auto; }
+section, details { border: 1px solid GrayText; border-radius: .5rem; padding: 1rem; margin-block: 1rem; }
+h1, h2 { margin: 0; }
+#clock { font-size: 4rem; font-variant-numeric: tabular-nums; margin: 0; }
+.buttons { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: .75rem; }
+button, input { font: inherit; }
+button { min-height: 2.75rem; padding-inline: .75rem; }
+#primary { font-weight: bold; }
+fieldset { margin-block: .75rem; }
+fieldset label { display: inline-block; margin-inline-end: .75rem; }
+fieldset input { width: 5rem; }
+.volume { display: flex; flex-wrap: wrap; gap: .5rem; }
+summary { cursor: pointer; }
