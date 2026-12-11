@@ -11,15 +11,33 @@
 <body>
   <main>
     <h1>Pomorollo</h1>
+    <nav id="projects" class="buttons" aria-label="Проекты">
+      <span id="project-list"></span>
+      <button id="new-project" class="project-tool" type="button" aria-label="Новый проект" title="Новый проект">+</button>
+      <button id="rename-project" class="project-tool" type="button" aria-label="Переименовать проект" title="Переименовать проект" hidden>✎</button>
+    </nav>
+    <dialog id="project-dialog" class="name-dialog" aria-labelledby="project-dialog-title">
+      <h2 id="project-dialog-title">Новый проект</h2>
+      <form id="project-form">
+        <label>Название <input name="name" maxlength="60" required autofocus></label>
+        <div class="buttons">
+          <button id="project-submit" type="submit">Создать</button>
+          <button id="project-cancel" type="button">Отмена</button>
+        </div>
+      </form>
+    </dialog>
     <section aria-labelledby="phase">
-      <h2 id="phase">Работа</h2>
+      <div class="timer-heading">
+        <h2 id="phase">Выбери интервал</h2>
+        <label class="profile-badge">Профиль: <select id="project-profile"><option value="">Без профиля</option></select></label>
+      </div>
       <p id="clock" role="timer">—:—</p>
-      <p id="status" role="status">Брось кубик, чтобы узнать длительность работы.</p>
+      <p id="status" role="status">Брось кубик на работу или отдых.</p>
       <div class="buttons">
-        <button id="roll" type="button">Бросить кубик</button>
-        <button id="primary" type="button" disabled>Начать работу</button>
-        <button id="finish" type="button" disabled>Закончить фокус</button>
-        <button id="switch-phase" type="button">К отдыху</button>
+        <button id="roll-work" type="button">Бросить на работу</button>
+        <button id="roll-rest" type="button">Бросить на отдых</button>
+        <button id="primary" type="button" disabled>Начать</button>
+        <button id="finish" type="button" disabled>Закончить работу</button>
       </div>
       <div class="buttons">
         <button id="self" type="button" disabled>Отвлёкся сам</button>
@@ -29,8 +47,13 @@
       <p id="stats"></p>
       <p id="last-project" hidden></p>
     </section>
-    <details>
-      <summary>Настройки</summary>
+    <details id="timer-settings">
+      <summary>Настройки профиля</summary>
+      <div class="buttons profile-controls">
+        <label>Профиль таймера <select id="timer-profile"></select></label>
+        <button id="new-profile" class="project-tool" type="button" aria-label="Новый профиль" title="Новый профиль">+</button>
+        <button id="remove-profile" class="project-tool" type="button" aria-label="Удалить выбранный профиль" title="Удалить выбранный профиль" hidden>−</button>
+      </div>
       <form id="settings">
         <fieldset>
           <legend>Работа, мин</legend>
@@ -42,13 +65,37 @@
           <label>От <input name="restMin" type="number" min="1" max="240" required></label>
           <label>До <input name="restMax" type="number" min="1" max="240" required></label>
         </fieldset>
-        <label class="volume">Громкость сигнала <input id="volume" type="range" min="0" max="100" step="5"></label>
-        <div class="buttons">
-          <button type="submit">Сохранить диапазоны</button>
-          <button id="notify" type="button">Включить уведомления</button>
-        </div>
         <p id="settings-status" role="status"></p>
       </form>
+      <dialog id="profile-dialog" class="name-dialog" aria-labelledby="profile-dialog-title">
+        <h2 id="profile-dialog-title">Новый профиль</h2>
+        <p>Профиль возьмёт текущие диапазоны работы и отдыха.</p>
+        <form id="profile-form">
+          <label>Название <input name="name" maxlength="60" required autofocus></label>
+          <div class="buttons">
+            <button type="submit">Создать</button>
+            <button id="profile-cancel" type="button">Отмена</button>
+          </div>
+        </form>
+      </dialog>
+    </details>
+    <details id="journal">
+      <summary id="journal-title">Журнал проекта</summary>
+      <p id="journal-empty">Событий пока нет.</p>
+      <ol id="journal-events"></ol>
+    </details>
+    <details>
+      <summary>Архив проектов</summary>
+      <p id="archive-empty">Завершённых проектов пока нет.</p>
+      <div id="journal-archive"></div>
+    </details>
+    <details>
+      <summary>Звук и уведомления</summary>
+      <label class="volume">Громкость сигнала <input id="volume" type="range" min="0" max="100" step="5"></label>
+      <div class="buttons">
+        <button id="notify" type="button">Включить уведомления</button>
+      </div>
+      <p id="notification-status" role="status"></p>
     </details>
   </main>
 </body>

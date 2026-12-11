@@ -10,6 +10,7 @@ Read `README.md` and `COMPETITORS.md` before proposing product or architectural 
 - Treat campaigns, animated combat and AI storytelling as incremental experiments, not requirements for the first prototype.
 
 ## Working method
+- During development, show changes in a local preview for the owner to test manually. Commit, push, and deploy only after the owner has manually tested the changes and explicitly asked to proceed. Automated checks do not replace manual testing.
 - Existing `prototype/random-pomodoro.html` is a historical baseline, not a mandated architecture. Inspect it before editing or replacing it.
 - Propose small testable changes. Ask before committing to a framework, license, paid service, backend, or final name. Record significant decisions and distinguish confirmed requirements from hypotheses.
 - Test timer boundaries, pause/resume, skip, clock changes, page reload/backgrounding and notification permissions where supported. Do not claim browser notifications work with locked/suspended devices without testing.

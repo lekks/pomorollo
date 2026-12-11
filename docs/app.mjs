@@ -1,4 +1,5 @@
-import { advance, change, displayedTotals, initialState, ranges, remaining } from "./timer.mjs";
+import { advance, canRoll, change, displayedTotals, ranges, remaining, updateRanges } from "./timer.mjs";
+import { activeState, addProject, finishProject, loadWorkspace, quickId, renameProject, selectProject, updateActive } from "./projects.mjs";
 
 const key = "pomorollo.prototype.v1";
 const get = (id) => document.getElementById(id);
@@ -6,20 +7,27 @@ const form = get("settings");
 const volume = get("volume");
 const status = get("status");
 const settingsStatus = get("settings-status");
-const controls = ["roll", "primary", "finish", "switch-phase", "self", "external", "project"];
+const rollControls = ["roll-work", "roll-rest"];
+const controls = [...rollControls, "primary", "finish", "self", "external", "project"];
 
 let stored;
 try {
   stored = JSON.parse(localStorage.getItem(key));
 } catch {}
 
-let state = stored?.state ?? initialState();
-let settings = { ...ranges, volume: 40, ...stored?.settings };
+let workspace = loadWorkspace(stored);
+let state = activeState(workspace);
+let defaultRanges = stored?.defaultRanges ?? ranges;
+let profiles = stored?.profiles ?? [];
+const profileSelect = get("timer-profile");
+const mainProfileSelect = get("project-profile");
+let settings = { ...effectiveRanges(), volume: stored?.settings?.volume ?? 40 };
 let audio;
 
 function save() {
+  workspace = updateActive(workspace, state);
   try {
-    localStorage.setItem(key, JSON.stringify({ state, settings }));
+    localStorage.setItem(key, JSON.stringify({ workspace, profiles, defaultRanges, settings: { volume: settings.volume } }));
   } catch {
     settingsStatus.textContent = "Браузер не смог сохранить данные. Они доступны до закрытия страницы.";
   }
@@ -30,34 +38,121 @@ function duration(ms) {
   return [Math.floor(seconds / 60), seconds % 60].map((part) => String(part).padStart(2, "0")).join(":");
 }
 
+const eventLabels = {
+  roll: "Бросок",
+  start: "Запуск",
+  resume: "Продолжение",
+  pause: "Пауза",
+  "project-switch": "Пауза при переключении проекта",
+  self: "Отвлёкся сам",
+  external: "Отвлекли",
+  elapsed: "Время вышло",
+  switch: "Интервал завершён при переключении",
+  finish: "Работа завершена вручную",
+  project: "Проект завершён"
+};
+const eventDate = new Intl.DateTimeFormat("ru", { dateStyle: "short", timeStyle: "medium" });
+let renderedEvents;
+let renderedArchive;
+
+function renderEvents(list, events) {
+  list.replaceChildren(...events.slice().reverse().map(({ type, at, phase, left }) => {
+    const item = document.createElement("li");
+    const time = document.createElement("time");
+    time.dateTime = new Date(at).toISOString();
+    time.textContent = eventDate.format(at);
+    const phaseText = phase ? (phase === "work" ? " · работа" : " · отдых") : "";
+    item.append(time, " — " + eventLabels[type] + phaseText + (left ? " · " + duration(left) : ""));
+    return item;
+  }));
+}
+
+function renderJournal() {
+  if (renderedEvents !== state.events) {
+    renderedEvents = state.events;
+    const events = state.events ?? [];
+    get("journal-empty").hidden = events.length > 0;
+    renderEvents(get("journal-events"), events);
+  }
+  if (renderedArchive === state.completedProjects) return;
+  renderedArchive = state.completedProjects;
+  get("archive-empty").hidden = renderedArchive.length > 0;
+  get("journal-archive").replaceChildren(...renderedArchive.slice().reverse().map((project, index) => {
+    const archiveIndex = renderedArchive.length - index - 1;
+    const details = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = (project.name ?? "Проект " + (renderedArchive.length - index))
+      + " · работа " + duration(project.work) + " · отдых " + duration(project.rest);
+    details.append(summary);
+    if (project.events?.length) {
+      const list = document.createElement("ol");
+      renderEvents(list, project.events);
+      details.append(list);
+    } else {
+      const note = document.createElement("p");
+      note.textContent = "Для этого проекта сохранены только итоги времени.";
+      details.append(note);
+    }
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.textContent = "Удалить запись";
+    remove.addEventListener("click", () => {
+      const name = project.name ?? "Проект " + (archiveIndex + 1);
+      if (!window.confirm("Удалить из архива «" + name + "» вместе с журналом и итогами?")) return;
+      state = {
+        ...state,
+        completedProjects: state.completedProjects.filter((_, position) => position !== archiveIndex)
+      };
+      save();
+      render(Date.now());
+      get("journal-archive").parentElement.querySelector("summary").focus();
+    });
+    details.append(remove);
+    return details;
+  }));
+}
+
 function render(now) {
+  renderJournal();
   const { timer } = state;
   const work = timer.phase === "work";
   const running = timer.mode === "running";
   const paused = timer.mode === "paused";
+  const idle = timer.mode === "idle";
   const phase = work ? "Работа" : "Отдых";
-  const clock = timer.mode === "idle" ? "—:—" : duration(Math.ceil(remaining(timer, now) / 1000) * 1000);
-  get("phase").textContent = phase + (paused ? " · пауза" : "");
+  const clock = idle ? "—:—" : duration(Math.ceil(remaining(timer, now) / 1000) * 1000);
+  const lastEvent = state.events?.at(-1);
+  let heading = phase;
+  if (idle) {
+    heading = "Выбери интервал";
+    if (lastEvent?.type === "finish" || lastEvent?.type === "elapsed") {
+      heading = lastEvent.phase === "work" ? "Работа завершена" : "Отдых завершён";
+    }
+  } else if (paused) {
+    heading = { self: "Отвлёкся сам", external: "Тебя отвлекли" }[timer.reason] ?? phase + " · пауза";
+  }
+  get("phase").textContent = heading;
   get("clock").textContent = clock;
   document.title = running ? clock + " · " + phase + " — Pomorollo" : "Pomorollo";
 
-  get("roll").disabled = timer.mode !== "idle";
-  get("primary").disabled = timer.mode === "idle";
-  get("primary").textContent = running ? "Пауза" : paused ? "Продолжить" : work ? "Начать работу" : "Начать отдых";
+  get("roll-work").disabled = !canRoll(timer, "work");
+  get("roll-rest").disabled = !canRoll(timer, "rest");
+  get("primary").disabled = idle;
+  get("primary").textContent = idle ? "Начать" : running ? "Пауза" : paused ? "Продолжить" : work ? "Начать работу" : "Начать отдых";
   get("finish").disabled = !work || !(running || paused);
-  get("switch-phase").textContent = work ? "К отдыху" : "К работе";
   get("self").disabled = !work || !running;
   get("external").disabled = !work || !running;
-  get("project").disabled = !state.projectOpen;
+  get("project").disabled = workspace.activeId === quickId && !state.projectOpen;
 
-  let message = work ? "Брось кубик, чтобы узнать длительность работы." : "Брось кубик, чтобы узнать длительность отдыха.";
+  let message = "Брось кубик на работу или отдых.";
   if (timer.mode === "ready") message = "Выпало " + clock + ". Таймер готов к запуску.";
-  if (running) message = work ? "Фокус идёт." : "Отдых идёт.";
+  if (running) message = work ? "Работа идёт." : "Отдых идёт.";
   if (paused) {
     message = {
-      self: "Отвлёкся сам. Убери то, что отвлекло, и нажми «Продолжить».",
-      external: "Тебя отвлекли. Когда снова сможешь работать, нажми «Продолжить».",
-      pause: "Продолжи с того же места, когда будешь готов."
+      self: "Убери то, что отвлекло, и нажми «Продолжить».",
+      external: "Когда снова сможешь работать, нажми «Продолжить».",
+      pause: "Продолжи с того же места, когда будешь готов.",
+      "project-switch": "Таймер на паузе. Нажми «Продолжить», когда будешь готов."
     }[timer.reason];
   }
   if (status.textContent !== message) status.textContent = message;
@@ -93,9 +188,9 @@ function signal(phase) {
 
   if ("Notification" in window && Notification.permission === "granted" && document.hidden) {
     try {
-      new Notification("Pomorollo", { body: phase === "work" ? "Фокус завершён." : "Отдых завершён." });
+      new Notification("Pomorollo", { body: phase === "work" ? "Работа завершена." : "Отдых завершён." });
     } catch {
-      settingsStatus.textContent = "Этот браузер не смог показать системное уведомление.";
+      get("notification-status").textContent = "Этот браузер не смог показать системное уведомление.";
     }
   }
 }
@@ -109,13 +204,85 @@ function synchronize(now, announce = true) {
   if (announce) signal(phase);
 }
 
+function renderProjects() {
+  const active = workspace.projects.find(({ id }) => id === workspace.activeId);
+  get("journal-title").textContent = "Журнал · " + active.name;
+  get("rename-project").hidden = active.id === quickId;
+  get("project-list").replaceChildren(...workspace.projects.map(({ id, name }) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.projectId = id;
+    button.textContent = name;
+    button.setAttribute("aria-pressed", String(id === active.id));
+    button.addEventListener("click", () => {
+      if (id === workspace.activeId) return;
+      const now = Date.now();
+      synchronize(now);
+      showWorkspace(selectProject(workspace, id, now), now);
+    });
+    return button;
+  }));
+}
+
+function showWorkspace(next, now) {
+  workspace = next;
+  state = activeState(workspace);
+  renderProfileSettings();
+  save();
+  renderProjects();
+  render(now);
+  get("project-list").querySelector('[aria-pressed="true"]').focus();
+}
+
+const projectForm = get("project-form");
+const projectDialog = get("project-dialog");
+const nameInput = projectForm.elements.name;
+let editingId = null;
+
+function openProjectDialog(project) {
+  editingId = project?.id ?? null;
+  get("project-dialog-title").textContent = project ? "Переименовать проект" : "Новый проект";
+  get("project-submit").textContent = project ? "Сохранить" : "Создать";
+  nameInput.value = project?.name ?? "";
+  nameInput.setCustomValidity("");
+  projectDialog.showModal();
+  nameInput.select();
+}
+
+get("new-project").addEventListener("click", () => openProjectDialog());
+get("rename-project").addEventListener("click", () => {
+  openProjectDialog(workspace.projects.find(({ id }) => id === workspace.activeId));
+});
+get("project-cancel").addEventListener("click", () => projectDialog.close());
+nameInput.addEventListener("input", () => nameInput.setCustomValidity(""));
+projectForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const name = nameInput.value.trim();
+  if (!name) {
+    nameInput.setCustomValidity("Введи название проекта.");
+    nameInput.reportValidity();
+    return;
+  }
+  const now = Date.now();
+  synchronize(now);
+  projectDialog.close();
+  const next = editingId
+    ? renameProject(workspace, editingId, name)
+    : addProject(workspace, crypto.randomUUID(), name, now);
+  showWorkspace(next, now);
+});
+
 for (const id of controls) {
   get(id).addEventListener("click", () => {
     unlockAudio();
     const now = Date.now();
     const previous = state;
     synchronize(now);
-    if (previous === state || id === "project") {
+    if (id === "project") {
+      showWorkspace(finishProject(workspace, now), now);
+      return;
+    }
+    if (previous === state || rollControls.includes(id)) {
       state = change(state, id, now, settings);
       save();
     }
@@ -123,23 +290,148 @@ for (const id of controls) {
   });
 }
 
-for (const field of Object.keys(ranges)) form.elements[field].value = settings[field];
+function activeProfileId() {
+  return workspace.projects.find(({ id }) => id === workspace.activeId).profileId ?? "";
+}
+
+function effectiveRanges() {
+  return rangesForProfile(activeProfileId());
+}
+
+function rangesForProfile(profileId) {
+  return profiles.find(({ id }) => id === profileId)?.ranges ?? defaultRanges;
+}
+
+function fillProfileSelect(select, selectedId = "") {
+  select.replaceChildren(
+    new Option("Без профиля", ""),
+    ...profiles.map(({ id, name }) => new Option(name, id))
+  );
+  select.value = profiles.some(({ id }) => id === selectedId) ? selectedId : "";
+}
+
+function renderProfileSettings() {
+  settings = { ...settings, ...effectiveRanges() };
+  fillProfileSelect(profileSelect, activeProfileId());
+  fillProfileSelect(mainProfileSelect, activeProfileId());
+  get("remove-profile").hidden = !profileSelect.value;
+  for (const field of Object.keys(ranges)) form.elements[field].value = settings[field];
+  settingsStatus.textContent = "";
+}
+
+function withProfile(next, profileId) {
+  return {
+    ...next,
+    projects: next.projects.map((project) => {
+      if (project.id !== next.activeId || (project.profileId ?? "") === profileId) return project;
+      const state = updateRanges(project.state, rangesForProfile(project.profileId), rangesForProfile(profileId));
+      return { ...project, profileId, state };
+    })
+  };
+}
+
+function chooseProfile(profileId) {
+  workspace = withProfile(workspace, profileId);
+  state = activeState(workspace);
+  renderProfileSettings();
+  save();
+  render(Date.now());
+}
+
+profileSelect.addEventListener("change", () => chooseProfile(profileSelect.value));
+mainProfileSelect.addEventListener("change", () => chooseProfile(mainProfileSelect.value));
+get("remove-profile").addEventListener("click", () => {
+  const profile = profiles.find(({ id }) => id === activeProfileId());
+  if (!profile) return;
+  const message = "Удалить профиль «" + profile.name + "»? Его проекты перейдут на вариант «Без профиля».";
+  if (!window.confirm(message)) return;
+  profiles = profiles.filter(({ id }) => id !== profile.id);
+  workspace = {
+    ...workspace,
+    projects: workspace.projects.map((project) => project.profileId === profile.id
+      ? { ...project, profileId: "", state: updateRanges(project.state, profile.ranges, defaultRanges) }
+      : project)
+  };
+  state = activeState(workspace);
+  renderProfileSettings();
+  save();
+  render(Date.now());
+  profileSelect.focus();
+});
+
+const profileForm = get("profile-form");
+const profileDialog = get("profile-dialog");
+const profileName = profileForm.elements.name;
+get("new-profile").addEventListener("click", () => {
+  profileForm.reset();
+  profileName.setCustomValidity("");
+  profileDialog.showModal();
+  profileName.focus();
+});
+get("profile-cancel").addEventListener("click", () => profileDialog.close());
+profileName.addEventListener("input", () => profileName.setCustomValidity(""));
+profileForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const name = profileName.value.trim();
+  if (!name || profiles.some((profile) => profile.name.toLocaleLowerCase() === name.toLocaleLowerCase())) {
+    profileName.setCustomValidity("Введи новое название профиля.");
+    profileName.reportValidity();
+    return;
+  }
+  const id = crypto.randomUUID();
+  profiles = [...profiles, { id, name, ranges: effectiveRanges() }];
+  profileDialog.close();
+  chooseProfile(id);
+  profileSelect.focus();
+});
+
 volume.value = settings.volume;
 volume.addEventListener("input", () => {
   settings.volume = Number(volume.value);
   save();
 });
 
-form.addEventListener("submit", (event) => {
-  event.preventDefault();
-  const next = Object.fromEntries(Object.keys(ranges).map((field) => [field, Number(form.elements[field].value)]));
-  if (next.workMin > next.workMax || next.restMin > next.restMax) {
-    settingsStatus.textContent = "Минимум должен быть не больше максимума.";
-    return;
+form.addEventListener("submit", (event) => event.preventDefault());
+form.addEventListener("input", (event) => {
+  if (!Object.hasOwn(ranges, event.target.name)) return;
+  const next = { ...effectiveRanges() };
+  let invalid = false;
+  for (const phase of ["work", "rest"]) {
+    const min = form.elements[phase + "Min"];
+    const max = form.elements[phase + "Max"];
+    if (!min.validity.valid || !max.validity.valid || min.valueAsNumber > max.valueAsNumber) {
+      invalid = true;
+      continue;
+    }
+    next[min.name] = min.valueAsNumber;
+    next[max.name] = max.valueAsNumber;
   }
+  const profileId = activeProfileId();
+  const rangesChanged = Object.keys(ranges).some((field) => settings[field] !== next[field]);
+  const updatedState = updateRanges(state, settings, next);
+  let projectChanged = false;
+  const projects = workspace.projects.map((project) => {
+    if (project.id === workspace.activeId || (project.profileId ?? "") !== profileId) return project;
+    const updated = updateRanges(project.state, settings, next);
+    if (updated === project.state) return project;
+    projectChanged = true;
+    return { ...project, state: updated };
+  });
   settings = { ...settings, ...next };
-  settingsStatus.textContent = "Диапазоны применятся при следующем броске.";
-  save();
+  if (rangesChanged && profileId) {
+    profiles = profiles.map((profile) => profile.id === profileId ? { ...profile, ranges: next } : profile);
+  } else if (rangesChanged) {
+    defaultRanges = next;
+  }
+  settingsStatus.textContent = invalid
+    ? "Введите целые минуты от 1 до 240. Минимум не больше максимума. Пока действует последний допустимый диапазон."
+    : "";
+  if (updatedState !== state || projectChanged || rangesChanged) {
+    workspace = { ...workspace, projects };
+    state = updatedState;
+    save();
+  }
+  render(Date.now());
 });
 
 const notify = get("notify");
@@ -158,7 +450,7 @@ notify.addEventListener("click", async () => {
   try {
     await Notification.requestPermission();
   } catch {
-    settingsStatus.textContent = "Не удалось запросить разрешение.";
+    get("notification-status").textContent = "Не удалось запросить разрешение.";
   }
   showNotificationStatus();
 });
@@ -172,6 +464,8 @@ function tick() {
 showNotificationStatus();
 const now = Date.now();
 synchronize(now, false);
+renderProfileSettings();
+renderProjects();
 render(now);
 setInterval(tick, 250);
 document.addEventListener("visibilitychange", tick);

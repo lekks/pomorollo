@@ -11,6 +11,26 @@ h1, h2 { margin: 0; }
 button, input { font: inherit; }
 button { min-height: 2.75rem; padding-inline: .75rem; }
 #primary { font-weight: bold; }
+#project-list { display: contents; }
+#project-list [aria-pressed="true"] { font-weight: bold; border-color: currentColor; }
+.project-tool { padding-inline: .5rem; min-width: 2rem; }
+.name-dialog { max-width: min(22rem, 85vw); }
+.name-dialog label { display: grid; gap: .25rem; margin-block-start: .75rem; }
+.name-dialog input { min-width: 0; }
+.profile-controls { align-items: center; }
+.timer-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+.profile-badge {
+  border: 1px solid GrayText;
+  border-radius: 1rem;
+  background: color-mix(in srgb, CanvasText 8%, Canvas);
+  color: CanvasText;
+  font-size: .875rem;
+  min-height: 0;
+  max-width: 100%;
+  padding: .3rem .7rem;
+  overflow-wrap: anywhere;
+}
+.profile-badge select { font: inherit; max-width: 100%; }
 fieldset { margin-block: .75rem; }
 fieldset label { display: inline-block; margin-inline-end: .75rem; }
 fieldset input { width: 5rem; }
