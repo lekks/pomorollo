@@ -49,6 +49,7 @@ const eventLabels = {
   external: "Отвлекли",
   elapsed: "Время вышло",
   switch: "Интервал завершён при переключении",
+  reroll: "Интервал завершён повторным броском",
   finish: "Интервал завершён вручную",
   project: "Проект завершён"
 };
@@ -147,7 +148,7 @@ function render(now) {
   get("roll-work").disabled = !canRoll(timer, "work");
   get("roll-rest").disabled = !canRoll(timer, "rest");
   get("primary").disabled = idle;
-  get("primary").textContent = idle ? "Начать" : running ? "Пауза" : paused ? "Продолжить" : work ? "Начать работу" : "Начать отдых";
+  get("primary").textContent = paused ? "Продолжить" : "Пауза";
   get("finish").disabled = !(running || paused);
   get("finish").textContent = idle || work ? "Закончить работу" : "Закончить отдых";
   get("self").disabled = !work || !running;
@@ -155,7 +156,6 @@ function render(now) {
   get("project").disabled = workspace.activeId === quickId && !state.projectOpen;
 
   let message = "Брось кубик на работу или отдых.";
-  if (timer.mode === "ready") message = "Выпало " + clock + ". Таймер готов к запуску.";
   if (running) message = left <= 0 ? "Время вышло. Таймер продолжает отсчёт." : work ? "Работа идёт." : "Отдых идёт.";
   if (paused) {
     message = {

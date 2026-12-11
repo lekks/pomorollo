@@ -12,7 +12,7 @@ function log(state, type, at, phase, details) {
 }
 
 export function remaining(timer, now) {
-  if (timer.mode === "paused" || timer.mode === "ready") return timer.left;
+  if (timer.mode === "paused") return timer.left;
   if (timer.mode !== "running") return 0;
   return Math.min(timer.left, timer.until - now);
 }
@@ -45,13 +45,14 @@ export function displayedTotals(state, now) {
 }
 
 export function canRoll(timer, phase) {
-  return timer.phase !== phase || timer.mode === "idle" || (timer.mode === "ready" && timer.canReroll);
+  return timer.phase !== phase || timer.mode === "idle" || Boolean(timer.canReroll);
 }
 
 export function updateRanges(state, previous, next) {
   const { timer } = state;
   const { phase } = timer;
-  if (timer.mode !== "ready") return state;
+  if (timer.mode !== "running" && timer.mode !== "paused") return state;
+  if (timer.canReroll) return state;
   if (previous[phase + "Min"] === next[phase + "Min"] && previous[phase + "Max"] === next[phase + "Max"]) return state;
   return { ...state, timer: { ...timer, canReroll: true } };
 }
@@ -66,15 +67,17 @@ export function change(state, action, now, settings = ranges, random = Math.rand
       const min = settings[phase + "Min"];
       const max = settings[phase + "Max"];
       const left = (min + Math.floor(random() * (max - min + 1))) * 60_000;
-      const next = completeInterval(state, "switch", now);
-      return log({ ...next, timer: { phase, mode: "ready", left } }, "roll", now, phase, { left });
+      const next = completeInterval(state, timer.phase === phase ? "reroll" : "switch", now);
+      const rolled = log(next, "roll", now, phase, { left });
+      const started = { ...rolled, projectOpen: true, timer: { phase, mode: "running", left, until: now + left } };
+      return log(started, "start", now, phase);
     }
     case "primary": {
       if (timer.mode === "running") return change(state, "pause", now);
-      if (timer.mode !== "ready" && timer.mode !== "paused") return state;
-      const { phase, left, expired } = timer;
-      const next = { ...state, projectOpen: true, timer: { phase, mode: "running", left, until: now + left, expired } };
-      return log(next, timer.mode === "paused" ? "resume" : "start", now, phase);
+      if (timer.mode !== "paused") return state;
+      const { phase, left, expired, canReroll } = timer;
+      const next = { ...state, projectOpen: true, timer: { phase, mode: "running", left, until: now + left, expired, canReroll } };
+      return log(next, "resume", now, phase);
     }
     case "pause":
     case "project-switch":
@@ -83,7 +86,7 @@ export function change(state, action, now, settings = ranges, random = Math.rand
       if (timer.mode !== "running" || (timer.phase !== "work" && (action === "self" || action === "external"))) return state;
       return log({
         ...record(state, now),
-        timer: { phase: timer.phase, mode: "paused", left: remaining(timer, now), reason: action, expired: timer.expired }
+        timer: { ...timer, mode: "paused", left: remaining(timer, now), reason: action }
       }, action, now, timer.phase);
     case "finish": {
       const next = completeInterval(state, "finish", now);
