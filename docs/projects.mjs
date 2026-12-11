@@ -3,16 +3,25 @@ import { advance, change, initialState } from "./timer.mjs";
 export const quickId = "quick";
 const quickName = "Работа без проекта";
 
+function restoreTimer(state) {
+  if (state.timer.mode !== "ready") return state;
+  return { ...state, timer: { phase: state.timer.phase, mode: "idle" } };
+}
+
 export function loadWorkspace(stored) {
   if (stored?.workspace) {
     const { workspace } = stored;
     return {
       ...workspace,
-      projects: workspace.projects.map((project) => project.id === quickId ? { ...project, name: quickName } : project)
+      projects: workspace.projects.map((project) => ({
+        ...project,
+        name: project.id === quickId ? quickName : project.name,
+        state: restoreTimer(project.state)
+      }))
     };
   }
   const { completedProjects: archive, ...state } = stored?.state ?? initialState();
-  return { activeId: quickId, projects: [{ id: quickId, name: quickName, state }], archive };
+  return { activeId: quickId, projects: [{ id: quickId, name: quickName, state: restoreTimer(state) }], archive };
 }
 
 export function activeState(workspace) {
