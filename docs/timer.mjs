@@ -62,9 +62,9 @@ export function change(state, action, now, settings = ranges, random = Math.rand
         timer: { phase: timer.phase, mode: "paused", left: remaining(timer, now), reason: action }
       };
     case "finish":
-    case "skip":
-      if ((timer.mode !== "running" && timer.mode !== "paused")
-        || timer.phase !== (action === "finish" ? "work" : "rest")) return state;
+      if (timer.phase !== "work" || (timer.mode !== "running" && timer.mode !== "paused")) return state;
+      return endInterval(state, now);
+    case "switch-phase":
       return endInterval(state, now);
     case "project":
       if (!state.projectOpen) return state;

@@ -6,7 +6,7 @@ const form = get("settings");
 const volume = get("volume");
 const status = get("status");
 const settingsStatus = get("settings-status");
-const controls = ["roll", "primary", "finish", "skip", "self", "external", "project"];
+const controls = ["roll", "primary", "finish", "switch-phase", "self", "external", "project"];
 
 let stored;
 try {
@@ -45,7 +45,7 @@ function render(now) {
   get("primary").disabled = timer.mode === "idle";
   get("primary").textContent = running ? "Пауза" : paused ? "Продолжить" : work ? "Начать работу" : "Начать отдых";
   get("finish").disabled = !work || !(running || paused);
-  get("skip").disabled = work || !(running || paused);
+  get("switch-phase").textContent = work ? "К отдыху" : "К работе";
   get("self").disabled = !work || !running;
   get("external").disabled = !work || !running;
   get("project").disabled = !state.projectOpen;
