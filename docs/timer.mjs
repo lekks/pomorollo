@@ -8,7 +8,7 @@ export function initialState() {
 }
 
 export function remaining(timer, now) {
-  if (timer.mode === "paused") return timer.left;
+  if (timer.mode === "paused" || timer.mode === "ready") return timer.left;
   if (timer.mode !== "running") return 0;
   return Math.max(0, Math.min(timer.left, timer.until - now));
 }
@@ -39,14 +39,18 @@ export function displayedTotals(state, now) {
 export function change(state, action, now, settings = ranges, random = Math.random) {
   const { timer } = state;
   switch (action) {
-    case "primary": {
-      if (timer.mode === "running") return change(state, "pause", now);
+    case "roll": {
+      if (timer.mode !== "idle") return state;
       const { phase } = timer;
       const min = settings[phase + "Min"];
       const max = settings[phase + "Max"];
-      const left = timer.mode === "paused"
-        ? timer.left
-        : (min + Math.floor(random() * (max - min + 1))) * 60_000;
+      const left = (min + Math.floor(random() * (max - min + 1))) * 60_000;
+      return { ...state, timer: { phase, mode: "ready", left } };
+    }
+    case "primary": {
+      if (timer.mode === "running") return change(state, "pause", now);
+      if (timer.mode !== "ready" && timer.mode !== "paused") return state;
+      const { phase, left } = timer;
       return { ...state, projectOpen: true, timer: { phase, mode: "running", left, until: now + left } };
     }
     case "pause":
@@ -59,7 +63,8 @@ export function change(state, action, now, settings = ranges, random = Math.rand
       };
     case "finish":
     case "skip":
-      if (timer.mode === "idle" || timer.phase !== (action === "finish" ? "work" : "rest")) return state;
+      if ((timer.mode !== "running" && timer.mode !== "paused")
+        || timer.phase !== (action === "finish" ? "work" : "rest")) return state;
       return endInterval(state, now);
     case "project":
       if (!state.projectOpen) return state;

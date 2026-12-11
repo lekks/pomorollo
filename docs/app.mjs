@@ -6,7 +6,7 @@ const form = get("settings");
 const volume = get("volume");
 const status = get("status");
 const settingsStatus = get("settings-status");
-const controls = ["primary", "finish", "skip", "self", "external", "project"];
+const controls = ["roll", "primary", "finish", "skip", "self", "external", "project"];
 
 let stored;
 try {
@@ -41,15 +41,17 @@ function render(now) {
   get("clock").textContent = clock;
   document.title = running ? clock + " · " + phase + " — Pomorollo" : "Pomorollo";
 
-  const primary = running ? "Пауза" : paused ? "Продолжить" : "Бросить кубик";
-  get("primary").textContent = primary;
-  get("finish").disabled = !work || timer.mode === "idle";
-  get("skip").disabled = work || timer.mode === "idle";
+  get("roll").disabled = timer.mode !== "idle";
+  get("primary").disabled = timer.mode === "idle";
+  get("primary").textContent = running ? "Пауза" : paused ? "Продолжить" : work ? "Начать работу" : "Начать отдых";
+  get("finish").disabled = !work || !(running || paused);
+  get("skip").disabled = work || !(running || paused);
   get("self").disabled = !work || !running;
   get("external").disabled = !work || !running;
   get("project").disabled = !state.projectOpen;
 
-  let message = work ? "Брось кубик, чтобы начать фокус." : "Брось кубик, чтобы начать отдых.";
+  let message = work ? "Брось кубик, чтобы узнать длительность работы." : "Брось кубик, чтобы узнать длительность отдыха.";
+  if (timer.mode === "ready") message = "Выпало " + clock + ". Таймер готов к запуску.";
   if (running) message = work ? "Фокус идёт." : "Отдых идёт.";
   if (paused) {
     message = {
