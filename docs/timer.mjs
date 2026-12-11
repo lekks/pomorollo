@@ -7,14 +7,14 @@ export function initialState() {
   return { timer: idle(), totals: emptyTotals(), projectOpen: false, completedProjects: [], events: [] };
 }
 
-function log(state, type, at, phase, left) {
-  return { ...state, events: [...(state.events ?? []), { type, at, phase, left }] };
+function log(state, type, at, phase, details) {
+  return { ...state, events: [...(state.events ?? []), { type, at, phase, ...details }] };
 }
 
 export function remaining(timer, now) {
   if (timer.mode === "paused" || timer.mode === "ready") return timer.left;
   if (timer.mode !== "running") return 0;
-  return Math.max(0, Math.min(timer.left, timer.until - now));
+  return Math.min(timer.left, timer.until - now);
 }
 
 function record(state, now) {
@@ -24,17 +24,20 @@ function record(state, now) {
   return { ...state, totals: { ...state.totals, [timer.phase]: state.totals[timer.phase] + elapsed } };
 }
 
-function endInterval(state, now) {
-  return {
-    ...record(state, now),
-    timer: { mode: "idle", phase: state.timer.phase === "work" ? "rest" : "work" }
-  };
+function completeInterval(state, type, now) {
+  const { timer } = state;
+  if (timer.mode !== "running" && timer.mode !== "paused") return state;
+  const roll = state.events?.findLast(({ type }) => type === "roll");
+  const details = roll?.phase === timer.phase && Number.isFinite(roll.left)
+    ? { planned: roll.left, actual: roll.left - remaining(timer, now) }
+    : undefined;
+  return log(record(state, now), type, now, timer.phase, details);
 }
 
 export function advance(state, now) {
   const { timer } = state;
-  if (timer.mode !== "running" || remaining(timer, now) !== 0) return state;
-  return log(endInterval(state, now), "elapsed", timer.until, timer.phase);
+  if (timer.mode !== "running" || timer.expired || remaining(timer, now) > 0) return state;
+  return log({ ...state, timer: { ...timer, expired: true } }, "elapsed", timer.until, timer.phase);
 }
 
 export function displayedTotals(state, now) {
@@ -63,17 +66,14 @@ export function change(state, action, now, settings = ranges, random = Math.rand
       const min = settings[phase + "Min"];
       const max = settings[phase + "Max"];
       const left = (min + Math.floor(random() * (max - min + 1))) * 60_000;
-      let next = record(state, now);
-      if (timer.mode === "running" || timer.mode === "paused") {
-        next = log(next, "switch", now, timer.phase);
-      }
-      return log({ ...next, timer: { phase, mode: "ready", left } }, "roll", now, phase, left);
+      const next = completeInterval(state, "switch", now);
+      return log({ ...next, timer: { phase, mode: "ready", left } }, "roll", now, phase, { left });
     }
     case "primary": {
       if (timer.mode === "running") return change(state, "pause", now);
       if (timer.mode !== "ready" && timer.mode !== "paused") return state;
-      const { phase, left } = timer;
-      const next = { ...state, projectOpen: true, timer: { phase, mode: "running", left, until: now + left } };
+      const { phase, left, expired } = timer;
+      const next = { ...state, projectOpen: true, timer: { phase, mode: "running", left, until: now + left, expired } };
       return log(next, timer.mode === "paused" ? "resume" : "start", now, phase);
     }
     case "pause":
@@ -83,14 +83,17 @@ export function change(state, action, now, settings = ranges, random = Math.rand
       if (timer.mode !== "running" || (timer.phase !== "work" && (action === "self" || action === "external"))) return state;
       return log({
         ...record(state, now),
-        timer: { phase: timer.phase, mode: "paused", left: remaining(timer, now), reason: action }
+        timer: { phase: timer.phase, mode: "paused", left: remaining(timer, now), reason: action, expired: timer.expired }
       }, action, now, timer.phase);
-    case "finish":
-      if (timer.phase !== "work" || (timer.mode !== "running" && timer.mode !== "paused")) return state;
-      return log(endInterval(state, now), "finish", now, timer.phase);
+    case "finish": {
+      const next = completeInterval(state, "finish", now);
+      if (next === state) return state;
+      return { ...next, timer: { mode: "idle", phase: timer.phase === "work" ? "rest" : "work" } };
+    }
     case "project": {
       if (!state.projectOpen) return state;
-      const { totals, events } = log(record(state, now), "project", now);
+      const completed = completeInterval(state, "project", now);
+      const { totals, events } = completed === state ? log(state, "project", now) : completed;
       return {
         ...initialState(),
         completedProjects: [...state.completedProjects, { ...totals, events }]

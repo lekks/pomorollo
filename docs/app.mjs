@@ -34,8 +34,9 @@ function save() {
 }
 
 function duration(ms) {
-  const seconds = Math.floor(ms / 1000);
-  return [Math.floor(seconds / 60), seconds % 60].map((part) => String(part).padStart(2, "0")).join(":");
+  const seconds = Math.floor(Math.abs(ms) / 1000);
+  const clock = [Math.floor(seconds / 60), seconds % 60].map((part) => String(part).padStart(2, "0")).join(":");
+  return ms < 0 ? "-" + clock : clock;
 }
 
 const eventLabels = {
@@ -48,7 +49,7 @@ const eventLabels = {
   external: "Отвлекли",
   elapsed: "Время вышло",
   switch: "Интервал завершён при переключении",
-  finish: "Работа завершена вручную",
+  finish: "Интервал завершён вручную",
   project: "Проект завершён"
 };
 const eventDate = new Intl.DateTimeFormat("ru", { dateStyle: "short", timeStyle: "medium" });
@@ -56,13 +57,20 @@ let renderedEvents;
 let renderedArchive;
 
 function renderEvents(list, events) {
-  list.replaceChildren(...events.slice().reverse().map(({ type, at, phase, left }) => {
+  list.replaceChildren(...events.slice().reverse().map(({ type, at, phase, left, actual, planned }) => {
     const item = document.createElement("li");
     const time = document.createElement("time");
     time.dateTime = new Date(at).toISOString();
     time.textContent = eventDate.format(at);
-    const phaseText = phase ? (phase === "work" ? " · работа" : " · отдых") : "";
-    item.append(time, " — " + eventLabels[type] + phaseText + (left ? " · " + duration(left) : ""));
+    const work = phase === "work";
+    let label = eventLabels[type];
+    if (actual !== undefined && planned !== undefined) {
+      label += " · " + (work ? "Поработали " : "Отдохнули ") + duration(actual) + " из " + duration(planned);
+    } else {
+      if (phase) label += work ? " · работа" : " · отдых";
+      if (left) label += " · " + duration(left);
+    }
+    item.append(time, " — " + label);
     return item;
   }));
 }
@@ -120,7 +128,8 @@ function render(now) {
   const paused = timer.mode === "paused";
   const idle = timer.mode === "idle";
   const phase = work ? "Работа" : "Отдых";
-  const clock = idle ? "—:—" : duration(Math.ceil(remaining(timer, now) / 1000) * 1000);
+  const left = remaining(timer, now);
+  const clock = idle ? "—:—" : duration(Math.ceil(left / 1000) * 1000);
   const lastEvent = state.events?.at(-1);
   let heading = phase;
   if (idle) {
@@ -139,14 +148,15 @@ function render(now) {
   get("roll-rest").disabled = !canRoll(timer, "rest");
   get("primary").disabled = idle;
   get("primary").textContent = idle ? "Начать" : running ? "Пауза" : paused ? "Продолжить" : work ? "Начать работу" : "Начать отдых";
-  get("finish").disabled = !work || !(running || paused);
+  get("finish").disabled = !(running || paused);
+  get("finish").textContent = idle || work ? "Закончить работу" : "Закончить отдых";
   get("self").disabled = !work || !running;
   get("external").disabled = !work || !running;
   get("project").disabled = workspace.activeId === quickId && !state.projectOpen;
 
   let message = "Брось кубик на работу или отдых.";
   if (timer.mode === "ready") message = "Выпало " + clock + ". Таймер готов к запуску.";
-  if (running) message = work ? "Работа идёт." : "Отдых идёт.";
+  if (running) message = left <= 0 ? "Время вышло. Таймер продолжает отсчёт." : work ? "Работа идёт." : "Отдых идёт.";
   if (paused) {
     message = {
       self: "Убери то, что отвлекло, и нажми «Продолжить».",
@@ -158,7 +168,7 @@ function render(now) {
   if (status.textContent !== message) status.textContent = message;
 
   const totals = displayedTotals(state, now);
-  get("stats").textContent = "Работа " + duration(totals.work) + " · отдых " + duration(totals.rest);
+  get("stats").textContent = "Всего поработали " + duration(totals.work) + " · отдохнули " + duration(totals.rest);
   const last = get("last-project");
   const lastProject = state.completedProjects.at(-1);
   last.hidden = !lastProject;
@@ -188,7 +198,7 @@ function signal(phase) {
 
   if ("Notification" in window && Notification.permission === "granted" && document.hidden) {
     try {
-      new Notification("Pomorollo", { body: phase === "work" ? "Работа завершена." : "Отдых завершён." });
+      new Notification("Pomorollo", { body: phase === "work" ? "Время работы вышло." : "Время отдыха вышло." });
     } catch {
       get("notification-status").textContent = "Этот браузер не смог показать системное уведомление.";
     }
@@ -276,16 +286,13 @@ for (const id of controls) {
   get(id).addEventListener("click", () => {
     unlockAudio();
     const now = Date.now();
-    const previous = state;
     synchronize(now);
     if (id === "project") {
       showWorkspace(finishProject(workspace, now), now);
       return;
     }
-    if (previous === state || rollControls.includes(id)) {
-      state = change(state, id, now, settings);
-      save();
-    }
+    state = change(state, id, now, settings);
+    save();
     render(now);
   });
 }
