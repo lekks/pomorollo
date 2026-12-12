@@ -114,6 +114,16 @@
       </div>
       <p id="notification-status" role="status"></p>
     </details>
+    <details id="backup">
+      <summary>Резервная копия</summary>
+      <p>Проекты, журнал, архив, профили и громкость. В копии текущий интервал будет на паузе.</p>
+      <div class="buttons">
+        <button id="export-data" type="button">Скачать JSON</button>
+        <button id="import-data" type="button">Восстановить из файла</button>
+        <input id="backup-file" type="file" accept=".json,application/json" hidden>
+      </div>
+      <small id="backup-status" role="status"></small>
+    </details>
   </main>
 </body>
 </html>

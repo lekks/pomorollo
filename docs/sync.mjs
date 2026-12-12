@@ -1,4 +1,4 @@
-import { loadWorkspace, quickId } from "./projects.mjs";
+import { loadWorkspace, quickId, selectProject } from "./projects.mjs";
 import { initialState, ranges, updateRanges } from "./timer.mjs";
 
 const uuid = () => crypto.randomUUID();
@@ -18,8 +18,61 @@ function same(a, b) {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-// A device owns only its contribution to the totals. Replaying a write is safe.
-export function changes(before, after, records, device) {
+// Each project has one local timer slot. A shared quick slot can be occupied
+// on both sides, in which case the guest workspace must stay intact.
+export function importGuest(account, guest, records, now) {
+  const projects = new Map(account.workspace.projects.map(project => [project.id, project]));
+  for (const project of guest.workspace.projects) {
+    const saved = projects.get(project.id);
+    if (saved && project.state.timer.mode === "idle") continue;
+    if (saved && saved.state.timer.mode !== "idle") return null;
+    projects.set(project.id, project);
+  }
+  upgradeTimers(guest.workspace);
+  const empty = { workspace: loadWorkspace(), profiles: [], defaultRanges: ranges };
+  const patch = changes(empty, guest, {});
+  const combined = merge(records, patch);
+  const workspace = { ...account.workspace, projects: [...projects.values()] };
+  const local = restore(combined, {
+    ...account, workspace, profiles: [...account.profiles, ...guest.profiles]
+  });
+  const running = workspace.projects.find(project => project.state.timer.mode === "running");
+  const guestActive = guest.workspace.projects.find(project => project.id === guest.workspace.activeId);
+  if (guestActive.state.timer.mode === "running") {
+    const switched = selectProject(local.workspace, guestActive.id, now);
+    const next = { ...local, workspace: switched };
+    Object.assign(patch, changes(local, next, combined));
+    return { patch, next };
+  }
+  if (!running) local.workspace.activeId = guestActive.id;
+  return { patch, next: local };
+}
+
+// Only the device that owns a pre-upgrade timer knows which start is still open.
+export function upgradeTimers(workspace) {
+  const patch = {};
+  for (const { id, state } of workspace.projects) {
+    const { timer, events } = state;
+    if (timer.mode !== "running" || timer.runId || !events) continue;
+    const index = events.findLastIndex(event =>
+      (event.type === "start" || event.type === "resume") &&
+      event.phase === timer.phase && event.at === timer.until - timer.left
+    );
+    if (index < 0) continue;
+    const event = events[index];
+    event.id ??= uuid();
+    timer.runId = event.id;
+    timer.planned ??= events.slice(0, index).findLast(item =>
+      item.type === "roll" && item.phase === timer.phase
+    )?.left;
+    event.run = { left: timer.left, planned: timer.planned };
+    patch["event-" + event.id] = { project: id, index, event };
+  }
+  return patch;
+}
+
+// A completed run carries its own elapsed time. Only older data needs a separate balance.
+export function changes(before, after, records) {
   const patch = {};
   const oldGroups = new Map(groups(before.workspace).map(group => [group.id, group]));
   const oldProfiles = new Map(before.profiles.map(profile => [profile.id, profile]));
@@ -35,8 +88,12 @@ export function changes(before, after, records, device) {
     const { id, events, totals, ...metadata } = group;
     const old = oldGroups.get(id);
     oldGroups.delete(id);
-    if (!old || old.name !== group.name || old.profileId !== group.profileId || old.archived !== group.archived) {
+    // A delayed edit cannot create a project or change its archived state.
+    if (!old || old.archived !== group.archived) {
       patch["project-" + id] = metadata;
+      if (group.archived && old) patch["edit-" + id] = null;
+    } else if (old.name !== group.name || old.profileId !== group.profileId) {
+      patch["edit-" + id] = { name: group.name, profileId: group.profileId };
     }
     const previous = old?.events ?? [];
     // Closing a quick session moves its journal to a new archive ID.
@@ -47,21 +104,24 @@ export function changes(before, after, records, device) {
       }
       continue;
     }
+    const balance = {
+      work: totals.work - (old?.totals.work ?? 0),
+      rest: totals.rest - (old?.totals.rest ?? 0)
+    };
     for (const [index, event] of (events ?? []).entries()) {
       if (event === previous[index]) continue;
       event.id ??= uuid();
+      if (event.ends) balance[event.phase] -= event.spent;
       patch["event-" + event.id] = { project: id, index, event };
     }
-    const work = totals.work - (old?.totals.work ?? 0);
-    const rest = totals.rest - (old?.totals.rest ?? 0);
-    if (work || rest) {
-      const key = "time-" + id + "-" + device;
-      const base = records[key] ?? { work: 0, rest: 0 };
-      patch[key] = { project: id, work: base.work + work, rest: base.rest + rest };
+    if (balance.work || balance.rest) {
+      const key = events?.at(-1)?.id ?? id;
+      patch["time-" + key] = { project: id, ...balance };
     }
   }
   for (const id of oldGroups.keys()) {
     patch["project-" + id] = null;
+    patch["edit-" + id] = null;
     for (const [key, value] of Object.entries(records)) {
       if (value.project === id && !Object.hasOwn(patch, key)) patch[key] = null;
     }
@@ -78,17 +138,52 @@ export function merge(records, patch) {
   return next;
 }
 
+// An archive can arrive before the device running the timer reconnects.
+// Rebuild its missing stop from the project close time on every device.
+function accountForRuns(state, archived) {
+  const close = archived && state.events.find(event => event.type === "project");
+  const stops = new Map();
+  for (const event of state.events) {
+    if (event.ends && !stops.has(event.ends)) stops.set(event.ends, event);
+  }
+  const events = [];
+  for (const event of state.events) {
+    if (event.ends && stops.get(event.ends) !== event) continue;
+    events.push(event);
+    if (!event.run) continue;
+    const stop = stops.get(event.id);
+    if (stop && (!close || stop.at <= close.at)) {
+      state.totals[event.phase] += stop.spent;
+    } else if (close) {
+      const spent = Math.max(0, close.at - event.at);
+      state.totals[event.phase] += spent;
+      const { planned, left } = event.run;
+      events.push({
+        type: "remote-close", at: close.at, phase: event.phase, planned,
+        actual: Number.isFinite(planned) ? planned - left + spent : undefined,
+        id: "closed-" + event.id, ends: event.id, spent
+      });
+    }
+  }
+  state.events = events;
+  if (close) {
+    state.events = events.filter(event => !event.ends || event.at <= close.at)
+      .sort((a, b) => a.at - b.at || Number(a.type === "project") - Number(b.type === "project"));
+  }
+}
+
 export function restore(records, local) {
   const workspace = loadWorkspace();
   const profiles = [];
-  const projects = new Map([[quickId, workspace.projects[0]]]);
+  const projects = new Map([[quickId, { ...workspace.projects[0], ...records["edit-" + quickId] }]]);
   const journals = new Map();
   const defaultRanges = records.defaults ?? ranges;
   for (const [key, value] of Object.entries(records)) {
     if (key.startsWith("profile-")) profiles.push(value);
     if (key.startsWith("project-")) {
       const id = key.slice(8);
-      projects.set(id, { id, ...value, state: initialState() });
+      const edit = value.archived ? undefined : records["edit-" + id];
+      projects.set(id, { id, ...value, ...edit, state: initialState() });
     }
     if (value.project) {
       if (!journals.has(value.project)) journals.set(value.project, []);
@@ -97,7 +192,7 @@ export function restore(records, local) {
   }
   workspace.projects = [];
   for (const project of projects.values()) {
-    const { id, name, state, archived } = project;
+    const { id, name, state } = project;
     const prior = local.workspace.projects.find(item => item.id === id);
     const entries = journals.get(id) ?? [];
     entries.sort((a, b) => (a.event?.at ?? 0) - (b.event?.at ?? 0) || a.index - b.index);
@@ -108,12 +203,18 @@ export function restore(records, local) {
         state.totals.rest += entry.rest;
       }
     }
+    // Older clients could queue a full project document when only its name changed.
+    const archived = project.archived || (id !== quickId && state.events.some(event => event.type === "project"));
+    accountForRuns(state, archived);
     if (archived) {
       workspace.archive.push({ id, name, ...state.totals, events: state.events });
       continue;
     }
     if (!profiles.some(profile => profile.id === project.profileId)) project.profileId = "";
-    if (prior) {
+    const runId = prior?.state.timer.runId;
+    const moved = runId && records["event-" + runId]?.project !== id;
+    const stopped = runId && state.events.some(event => event.ends === runId);
+    if (prior && !moved && !(stopped && prior.state.timer.mode === "running")) {
       state.timer = prior.state.timer;
       const previous = local.profiles.find(p => p.id === prior.profileId)?.ranges ?? local.defaultRanges;
       const next = profiles.find(p => p.id === project.profileId)?.ranges ?? defaultRanges;

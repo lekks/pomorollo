@@ -8,7 +8,14 @@ export function initialState() {
 }
 
 function log(state, type, at, phase, details) {
-  return { ...state, events: [...(state.events ?? []), { type, at, phase, ...details }] };
+  const event = { type, at, phase, ...details };
+  const { timer } = state;
+  if (type === "start" || type === "resume") {
+    event.id = crypto.randomUUID();
+    event.run = { left: timer.left, planned: timer.planned };
+    state = { ...state, timer: { ...timer, runId: event.id } };
+  }
+  return { ...state, events: [...(state.events ?? []), event] };
 }
 
 export function remaining(timer, now) {
@@ -24,6 +31,11 @@ function record(state, now) {
   return { ...state, totals: { ...state.totals, [timer.phase]: state.totals[timer.phase] + elapsed } };
 }
 
+function stopDetails(timer, now) {
+  if (timer.mode !== "running" || !timer.runId) return {};
+  return { ends: timer.runId, spent: timer.left - remaining(timer, now) };
+}
+
 function completeInterval(state, type, now) {
   const { timer } = state;
   if (timer.mode !== "running" && timer.mode !== "paused") return state;
@@ -32,7 +44,7 @@ function completeInterval(state, type, now) {
   const details = Number.isFinite(planned)
     ? { planned, actual: planned - remaining(timer, now) }
     : undefined;
-  return log(record(state, now), type, now, timer.phase, details);
+  return log(record(state, now), type, now, timer.phase, { ...details, ...stopDetails(timer, now) });
 }
 
 export function advance(state, now) {
@@ -88,7 +100,7 @@ export function change(state, action, now, settings = ranges, random = Math.rand
       return log({
         ...record(state, now),
         timer: { ...timer, mode: "paused", left: remaining(timer, now), reason: action }
-      }, action, now, timer.phase);
+      }, action, now, timer.phase, stopDetails(timer, now));
     case "finish": {
       const next = completeInterval(state, "finish", now);
       if (next === state) return state;

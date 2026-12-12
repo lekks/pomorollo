@@ -42,6 +42,7 @@ const eventLabels = {
   switch: "Интервал завершён при переключении",
   reroll: "Интервал завершён повторным броском",
   finish: "Интервал завершён вручную",
+  "remote-close": "Интервал завершён при закрытии проекта",
   project: "Проект завершён"
 };
 const eventDate = new Intl.DateTimeFormat("ru", { dateStyle: "short", timeStyle: "medium" });
@@ -466,6 +467,8 @@ function snapshot() {
 startAccount(snapshot(), (data) => {
   workspace = data.workspace;
   state = activeState(workspace);
+  settings.volume = data.settings.volume;
+  volume.value = settings.volume;
   profiles = data.profiles;
   defaultRanges = data.defaultRanges;
   renderProfileSettings();

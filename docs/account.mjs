@@ -1,7 +1,8 @@
 import { connect, emulated } from "./backend.mjs";
-import { changes, merge, restore } from "./sync.mjs";
+import { changes, importGuest, merge, restore, upgradeTimers } from "./sync.mjs";
 import { loadWorkspace } from "./projects.mjs";
 import { ranges } from "./timer.mjs";
+import { accountSnapshot, createBackup, parseBackup, restoreBackup } from "./backup.mjs";
 
 const guest = "pomorollo.prototype.v1" + (emulated ? ".demo" : "");
 const active = guest + ".account";
@@ -32,11 +33,35 @@ function read(key) {
 
 let user = read(active);
 const key = () => user ? guest + "." + user.id : guest;
-const cached = read(key());
-export const stored = cached?.local ?? cached;
-let records = cached?.records ?? {};
-let pending = cached?.pending ?? {};
-let device = cached?.device ?? crypto.randomUUID();
+const pendingPrefix = () => key() + ".pending.";
+
+// Separate keys prevent a second tab from overwriting an offline journal.
+function readSnapshot() {
+  const saved = read(key());
+  if (!user) return { local: saved, records: {}, pending: {} };
+  const pending = { ...saved?.pending };
+  for (const id of saved?.pendingIds ?? []) pending[id] = saved.records[id] ?? null;
+  const prefix = pendingPrefix();
+  try {
+    for (const name of Object.keys(localStorage)) {
+      if (name.startsWith(prefix)) pending[name.slice(prefix.length)] = JSON.parse(localStorage.getItem(name));
+    }
+  } catch {
+    storageFailed = true;
+  }
+  const local = saved?.local ?? empty();
+  local.defaultRanges ??= saved.records.defaults ?? ranges;
+  local.profiles ??= Object.entries(saved.records).filter(([id]) => id.startsWith("profile-")).map(([, profile]) => profile);
+  Object.assign(pending, upgradeTimers(local.workspace));
+  const records = merge(saved?.records ?? {}, pending);
+  return { local: { ...local, ...restore(records, local) }, records, pending };
+}
+
+let storageFailed = false;
+const cached = readSnapshot();
+export const stored = cached.local;
+let { records, pending } = cached;
+let unsaved = { ...pending };
 let backend;
 let local;
 let display;
@@ -44,11 +69,15 @@ let unsubscribe;
 let sending = false;
 let generation = 0;
 let ready = false;
-let storageFailed = false;
+let reconnect;
 
 function persist() {
-  const snapshot = user ? { records, pending, device, local } : local;
+  const snapshot = user ? accountSnapshot(records, local) : local;
   try {
+    for (const [id, value] of Object.entries(unsaved)) {
+      localStorage.setItem(pendingPrefix() + id, JSON.stringify(value));
+    }
+    unsaved = {};
     localStorage.setItem(key(), JSON.stringify(snapshot));
     storageFailed = false;
   } catch {
@@ -58,12 +87,15 @@ function persist() {
 }
 
 export function saveLocal(next) {
+  const closed = user && next.workspace.archive.length > local.workspace.archive.length;
   if (user) {
-    const patch = changes(local, next, records, device);
+    const patch = changes(local, next, records);
     records = merge(records, patch);
     Object.assign(pending, patch);
+    Object.assign(unsaved, patch);
   }
-  local = next;
+  local = closed ? { ...next, ...restore(records, next) } : next;
+  if (closed) display(local);
   persist();
   if (user) flush();
 }
@@ -73,6 +105,7 @@ function report() {
   if (!user) return tell("Данные в этом браузере", false);
   let message = "Синхронизировано";
   if (!navigator.onLine) message = "Нет сети · сохранено на устройстве";
+  else if (reconnect) message = "Связь потеряна · повтор через 15 секунд";
   else if (Object.keys(pending).length) message = "Ожидает отправки";
   else if (!ready) message = "Подключение…";
   tell(user.email + " · " + message, !ready || !navigator.onLine || Boolean(Object.keys(pending).length));
@@ -88,7 +121,11 @@ async function flush() {
     await backend.write(user.id, JSON.parse(JSON.stringify(patch)));
     if (version !== generation) return;
     for (const [id, value] of Object.entries(patch)) {
-      if (pending[id] === value) delete pending[id];
+      if (pending[id] !== value) continue;
+      const name = pendingPrefix() + id;
+      if (localStorage.getItem(name) === JSON.stringify(value)) localStorage.removeItem(name);
+      delete unsaved[id];
+      delete pending[id];
     }
     persist();
     sending = false;
@@ -102,6 +139,8 @@ async function flush() {
 }
 
 function switchAccount(account) {
+  clearTimeout(reconnect);
+  reconnect = undefined;
   unsubscribe?.();
   generation++;
   sending = ready = false;
@@ -109,22 +148,26 @@ function switchAccount(account) {
   user = account;
   if (previous?.id !== account?.id) {
     panel.hidePopover();
-    const saved = read(key());
+    const saved = readSnapshot();
     const volume = local.settings.volume;
-    device = saved?.device ?? crypto.randomUUID();
-    records = saved?.records ?? {};
-    pending = saved?.pending ?? {};
-    const transfer = account && !previous && read(guest) && confirm(
+    records = saved.records;
+    pending = saved.pending;
+    unsaved = { ...pending };
+    const requested = account && !previous && read(guest) && confirm(
       "Перенести проекты, архив, журнал и профили из этого браузера в " + account.email +
       "? Локальные диапазоны «Без профиля» заменят облачные, если ты их менял."
     );
-    let next = saved?.local ?? saved ?? {};
+    const transfer = requested && importGuest(saved.local, local, records, Date.now());
+    if (requested && !transfer) {
+      alert("В обоих режимах есть незавершённый интервал без проекта. Гостевые данные сохранены отдельно. Заверши один из интервалов и войди снова для переноса.");
+    }
+    let next = saved.local ?? {};
     if (transfer) {
-      device = crypto.randomUUID();
-      const patch = changes(empty(), local, {}, device);
+      const { patch } = transfer;
       records = merge(records, patch);
       Object.assign(pending, patch);
-      next = restore(records, local);
+      Object.assign(unsaved, patch);
+      next = transfer.next;
     }
     local = { ...empty(), ...next, workspace: loadWorkspace(next), settings: { volume } };
     if (account) persist();
@@ -140,8 +183,11 @@ function switchAccount(account) {
   button.disabled = false;
   showMode("login");
   report();
-  if (!user) return;
-  const version = generation;
+  if (user) subscribe(generation);
+}
+
+function subscribe(version) {
+  reconnect = undefined;
   unsubscribe = backend.subscribe(user.id, remote => {
     if (version !== generation) return;
     ready = true;
@@ -156,7 +202,12 @@ function switchAccount(account) {
     persist();
     display(local);
     flush();
-  }, () => tell("Нет доступа к данным. Проверь подключение и обнови страницу."));
+  }, () => {
+    if (version !== generation) return;
+    ready = false;
+    reconnect = setTimeout(() => subscribe(version), 15000);
+    report();
+  });
 }
 
 const labels = {
@@ -271,3 +322,73 @@ export function startAccount(initial, render) {
   window.addEventListener("online", () => backend ? flush() : initialize());
   initialize();
 }
+
+const backupStatus = document.getElementById("backup-status");
+const backupFile = document.getElementById("backup-file");
+
+document.getElementById("export-data").onclick = () => {
+  const now = Date.now();
+  const file = new Blob([createBackup(local, now)], { type: "application/json" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(file);
+  link.download = "pomorollo-" + new Date(now).toISOString().slice(0, 19).replaceAll(":", "-") + ".json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+  backupStatus.textContent = "Копия подготовлена. Проверь загрузки браузера.";
+};
+
+document.getElementById("import-data").onclick = () => backupFile.click();
+backupFile.onchange = async () => {
+  const file = backupFile.files[0];
+  if (!file) return;
+  backupFile.value = "";
+  const version = generation;
+  let backup;
+  try {
+    backup = parseBackup(await file.text());
+  } catch {
+    backupStatus.textContent = "Файл повреждён или имеет неподдерживаемый формат.";
+    return;
+  }
+  if (version !== generation || (user && (!ready || !navigator.onLine || sending || Object.keys(pending).length))) {
+    backupStatus.textContent = "Дождись синхронизации и выбери файл ещё раз.";
+    return;
+  }
+  const { workspace, profiles } = backup.data;
+  const target = user ? "в аккаунте " + user.email + " на всех устройствах" : "в гостевом режиме этого браузера";
+  const date = new Date(backup.savedAt).toLocaleString("ru");
+  const summary = "Копия от " + date + ". Проектов " + (workspace.projects.length - 1)
+    + ", в архиве " + workspace.archive.length + ", профилей " + profiles.length + ".";
+  if (!confirm(summary + "\nЗаменить текущие данные " + target + ", включая таймер?")) {
+    backupStatus.textContent = "Восстановление отменено.";
+    return;
+  }
+
+  let next = backup.data;
+  let replacement;
+  let snapshot = next;
+  if (user) {
+    replacement = restoreBackup(next, records);
+    next = replacement.local;
+    snapshot = accountSnapshot(replacement.records, next);
+    // Persist the replacement and its retry list atomically before any network writes.
+    snapshot.pendingIds = Object.keys(replacement.patch);
+  }
+  try {
+    localStorage.setItem(key(), JSON.stringify(snapshot));
+  } catch {
+    backupStatus.textContent = "Браузер не смог сохранить копию. Проверь свободное место.";
+    return;
+  }
+  storageFailed = false;
+  if (replacement) {
+    records = replacement.records;
+    pending = replacement.patch;
+    unsaved = { ...pending };
+  }
+  local = next;
+  display(local);
+  report();
+  if (user) flush();
+  backupStatus.textContent = user ? "Копия восстановлена локально. Проверь статус синхронизации в аккаунте." : "Копия восстановлена.";
+};
