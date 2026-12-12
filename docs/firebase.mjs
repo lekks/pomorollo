@@ -12,6 +12,7 @@ export async function firebaseBackend(emulated) {
     projectId: "demo-pomorollo", apiKey: "demo-key", authDomain: "demo-pomorollo.firebaseapp.com"
   } : firebaseConfig);
   const session = auth.getAuth(app);
+  session.languageCode = "ru";
   const store = db.getFirestore(app);
   if (emulated) {
     auth.connectAuthEmulator(session, "http://127.0.0.1:9099", { disableWarnings: true });
@@ -20,9 +21,16 @@ export async function firebaseBackend(emulated) {
   const collection = uid => db.collection(store, "users", uid, "records");
   return {
     signIn: () => auth.signInWithPopup(session, new auth.GoogleAuthProvider()),
+    login: (email, password) => auth.signInWithEmailAndPassword(session, email, password),
+    register: (email, password) => auth.createUserWithEmailAndPassword(session, email, password),
+    reset: email => auth.sendPasswordResetEmail(session, email),
+    link: password => auth.updatePassword(session.currentUser, password),
     signOut: () => auth.signOut(session),
     observeAccount(callback) {
-      return auth.onAuthStateChanged(session, user => callback(user && { id: user.uid, email: user.email }));
+      return auth.onAuthStateChanged(session, user => callback(user && {
+        id: user.uid, email: user.email,
+        hasPassword: user.providerData.some(provider => provider.providerId === "password")
+      }));
     },
     subscribe(uid, receive, fail) {
       return db.onSnapshot(collection(uid), { includeMetadataChanges: true }, snapshot => {

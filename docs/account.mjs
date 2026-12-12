@@ -7,6 +7,12 @@ const guest = "pomorollo.prototype.v1" + (emulated ? ".demo" : "");
 const active = guest + ".account";
 const button = document.getElementById("account");
 const status = document.getElementById("sync-status");
+const panel = document.getElementById("account-panel");
+const form = document.getElementById("credentials");
+const feedback = document.getElementById("auth-feedback");
+const linkPassword = document.getElementById("link-password");
+const submit = document.getElementById("submit-auth");
+const { email, password } = form.elements;
 const toggle = document.getElementById("account-toggle");
 function tell(message, pending = true) {
   status.textContent = (emulated ? "Тест · " : "") + message;
@@ -102,7 +108,7 @@ function switchAccount(account) {
   const previous = user;
   user = account;
   if (previous?.id !== account?.id) {
-    document.getElementById("account-panel").hidePopover();
+    panel.hidePopover();
     const saved = read(key());
     const volume = local.settings.volume;
     device = saved?.device ?? crypto.randomUUID();
@@ -132,6 +138,7 @@ function switchAccount(account) {
   }
   button.textContent = user ? "Выйти" : "Войти через Google";
   button.disabled = false;
+  showMode("login");
   report();
   if (!user) return;
   const version = generation;
@@ -151,6 +158,86 @@ function switchAccount(account) {
     flush();
   }, () => tell("Нет доступа к данным. Проверь подключение и обнови страницу."));
 }
+
+const labels = {
+  login: "Войти", register: "Зарегистрироваться", reset: "Отправить ссылку", link: "Задать пароль"
+};
+let mode = "login";
+
+function showMode(next) {
+  mode = next;
+  feedback.textContent = "";
+  linkPassword.hidden = !user?.email || user.hasPassword || mode === "link";
+  form.hidden = Boolean(user) && mode !== "link";
+  if (user) email.value = user.email ?? "";
+  email.readOnly = mode === "link";
+  password.value = "";
+  password.disabled = mode === "reset";
+  password.parentElement.hidden = password.disabled;
+  const creating = mode === "register" || mode === "link";
+  password.autocomplete = creating ? "new-password" : "current-password";
+  password.minLength = creating ? 6 : 1;
+  password.placeholder = creating ? "Минимум 6 символов" : "";
+  submit.textContent = labels[mode];
+  for (const control of form.querySelectorAll("[data-mode]")) {
+    control.hidden = mode === "login" ? control.dataset.mode === "login" : control.dataset.mode !== "login";
+  }
+}
+
+panel.addEventListener("toggle", event => {
+  if (event.newState === "closed") {
+    form.reset();
+    showMode("login");
+  }
+});
+linkPassword.onclick = () => {
+  showMode("link");
+  password.focus();
+};
+for (const control of form.querySelectorAll("[data-mode]")) {
+  control.onclick = () => {
+    showMode(control.dataset.mode);
+    if (!form.hidden) email.focus();
+  };
+}
+
+form.onsubmit = async event => {
+  event.preventDefault();
+  if (!backend || submit.disabled) return;
+  const action = mode;
+  const version = generation;
+  const controls = panel.querySelectorAll("button");
+  for (const control of controls) control.disabled = true;
+  feedback.textContent = "Подождите…";
+  try {
+    if (action === "link") await backend.link(password.value);
+    else if (action === "reset") await backend.reset(email.value.trim());
+    else await backend[action](email.value.trim(), password.value);
+    if (version !== generation) return;
+    if (action === "link") {
+      user.hasPassword = true;
+      showMode("login");
+      feedback.textContent = "Пароль задан. Теперь можно входить обоими способами.";
+    } else if (action === "reset") {
+      showMode("login");
+      feedback.textContent = "Если аккаунт существует, ссылка для смены пароля придёт на почту.";
+    }
+  } catch (error) {
+    if (version !== generation) return;
+    const messages = {
+      "auth/too-many-requests": "Слишком много попыток. Попробуй позже.",
+      "auth/network-request-failed": "Проверь подключение к сети.",
+      "auth/requires-recent-login": "Войди через Google ещё раз, чтобы задать пароль.",
+      "auth/weak-password": "Выбери более сложный пароль.",
+      "auth/email-already-in-use": "Попробуй войти через Google или восстановить пароль."
+    };
+    feedback.textContent = messages[error.code] ?? (action === "login"
+      ? "Не удалось войти. Проверь email и пароль."
+      : "Не удалось выполнить запрос. Проверь данные и попробуй снова.");
+  } finally {
+    for (const control of controls) control.disabled = false;
+  }
+};
 
 export function startAccount(initial, render) {
   local = initial;

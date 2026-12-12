@@ -21,7 +21,16 @@ h1 { font-size: min(2rem, 8.5vw); }
   border: 1px solid GrayText;
   border-radius: .5rem;
 }
-#account { display: block; margin-top: .75rem; }
+#account-panel { width: 18rem; max-height: calc(100dvh - 8rem); overflow: auto; }
+#account-panel button, #credentials input {
+  margin-top: .5rem;
+  width: 100%;
+  box-sizing: border-box;
+}
+#credentials label:not([hidden]), #auth-feedback:not(:empty) { display: block; margin-top: .75rem; }
+#credentials input { min-height: 2.75rem; padding-inline: .5rem; }
+#credentials [data-mode] { background: transparent; color: inherit; border: 0; text-decoration: underline; }
+#submit-auth { font-weight: bold; }
 #clock { font-size: 4rem; font-variant-numeric: tabular-nums; margin: 0; }
 .buttons { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: .75rem; }
 button, input { font: inherit; }
