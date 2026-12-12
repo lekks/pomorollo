@@ -67,6 +67,6 @@ export function finishProject(workspace, now) {
   return {
     activeId: quickId,
     projects: workspace.projects.filter(({ id }) => id !== active.id),
-    archive: [...archive.slice(0, -1), { ...archive.at(-1), name: active.name }]
+    archive: [...archive.slice(0, -1), { ...archive.at(-1), id: active.id, name: active.name }]
   };
 }

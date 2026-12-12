@@ -6,6 +6,22 @@ body { margin: 0; padding: 1.25rem; }
 main { max-width: 38rem; margin-inline: auto; }
 section, details { border: 1px solid GrayText; border-radius: .5rem; padding: 1rem; margin-block: 1rem; }
 h1, h2 { margin: 0; }
+header { display: flex; align-items: center; justify-content: space-between; }
+h1 { font-size: min(2rem, 8.5vw); }
+#account-toggle { background: transparent; color: inherit; border: 0; padding-inline: .5rem; }
+#account-toggle:hover { text-decoration: underline; }
+#account-toggle.pending::before { content: "●"; color: #d98b22; margin-right: .35rem; }
+#account-panel {
+  position: absolute;
+  inset: 4.5rem max(1.25rem, 50% - 19rem) auto auto;
+  margin: 0;
+  max-width: min(18rem, 100% - 5rem);
+  overflow-wrap: anywhere;
+  padding: 1rem;
+  border: 1px solid GrayText;
+  border-radius: .5rem;
+}
+#account { display: block; margin-top: .75rem; }
 #clock { font-size: 4rem; font-variant-numeric: tabular-nums; margin: 0; }
 .buttons { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: .75rem; }
 button, input { font: inherit; }
@@ -36,3 +52,19 @@ fieldset label { display: inline-block; margin-inline-end: .75rem; }
 fieldset input { width: 5rem; }
 .volume { display: flex; flex-wrap: wrap; gap: .5rem; }
 summary { cursor: pointer; }
+
+@media (max-width: 32rem) {
+  body { padding: .75rem; }
+  #account-panel { inset: 3.75rem .75rem auto auto; }
+  #projects { margin-block: .5rem; }
+  #projects button { max-width: 100%; overflow-wrap: anywhere; }
+  section { padding: .75rem; margin-block: .5rem; }
+  section .buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-block: .5rem; }
+  section button { padding: .375rem .25rem; }
+  #project { grid-column: 1 / -1; }
+  #status, #stats { margin-block: .5rem; }
+  #clock { line-height: 1.2; }
+  .profile-badge { display: flex; align-items: center; gap: .25rem; min-height: 2.75rem; box-sizing: border-box; }
+  .profile-badge select { min-width: 0; min-height: 2.75rem; }
+  .profile-badge { padding-block: 0; }
+}

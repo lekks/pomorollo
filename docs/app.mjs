@@ -1,7 +1,7 @@
 import { advance, canRoll, change, displayedTotals, ranges, remaining, updateRanges } from "./timer.mjs";
 import { activeState, addProject, finishProject, loadWorkspace, quickId, renameProject, selectProject, updateActive } from "./projects.mjs";
+import { stored, saveLocal, startAccount } from "./account.mjs";
 
-const key = "pomorollo.prototype.v1";
 const get = (id) => document.getElementById(id);
 const form = get("settings");
 const volume = get("volume");
@@ -9,11 +9,6 @@ const status = get("status");
 const settingsStatus = get("settings-status");
 const rollControls = ["roll-work", "roll-rest"];
 const controls = [...rollControls, "primary", "finish", "self", "external", "project"];
-
-let stored;
-try {
-  stored = JSON.parse(localStorage.getItem(key));
-} catch {}
 
 let workspace = loadWorkspace(stored);
 let state = activeState(workspace);
@@ -26,11 +21,7 @@ let audio;
 
 function save() {
   workspace = updateActive(workspace, state);
-  try {
-    localStorage.setItem(key, JSON.stringify({ workspace, profiles, defaultRanges, settings: { volume: settings.volume } }));
-  } catch {
-    settingsStatus.textContent = "Браузер не смог сохранить данные. Они доступны до закрытия страницы.";
-  }
+  saveLocal(snapshot());
 }
 
 function duration(ms) {
@@ -467,6 +458,20 @@ function tick() {
   synchronize(now);
   render(now);
 }
+
+function snapshot() {
+  return { workspace, profiles, defaultRanges, settings: { volume: settings.volume } };
+}
+
+startAccount(snapshot(), (data) => {
+  workspace = data.workspace;
+  state = activeState(workspace);
+  profiles = data.profiles;
+  defaultRanges = data.defaultRanges;
+  renderProfileSettings();
+  renderProjects();
+  tick();
+});
 
 showNotificationStatus();
 const now = Date.now();

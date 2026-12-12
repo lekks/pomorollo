@@ -10,7 +10,14 @@
 </head>
 <body>
   <main>
-    <h1>Pomorollo</h1>
+    <header>
+      <h1>Pomorollo</h1>
+      <button id="account-toggle" type="button" popovertarget="account-panel">Войти</button>
+      <div id="account-panel" popover>
+        <small id="sync-status" role="status">Данные в этом браузере</small>
+        <button id="account" type="button">Войти через Google</button>
+      </div>
+    </header>
     <nav id="projects" class="buttons" aria-label="Проекты">
       <span id="project-list"></span>
       <button id="new-project" class="project-tool" type="button" aria-label="Новый проект" title="Новый проект">+</button>
