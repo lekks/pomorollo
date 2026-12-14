@@ -59,7 +59,9 @@ button { min-height: 2.75rem; padding-inline: .75rem; }
 fieldset { margin-block: .75rem; }
 fieldset label { display: inline-block; margin-inline-end: .75rem; }
 fieldset input { width: 5rem; }
-.volume { display: flex; flex-wrap: wrap; gap: .5rem; }
+.volume, .notification-mode { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.notification-mode { margin-block: .5rem; }
+.notification-mode select { font: inherit; max-width: 100%; }
 summary { cursor: pointer; }
 
 @media (max-width: 32rem) {
@@ -76,4 +78,5 @@ summary { cursor: pointer; }
   .profile-badge { display: flex; align-items: center; gap: .25rem; min-height: 2.75rem; box-sizing: border-box; }
   .profile-badge select { min-width: 0; min-height: 2.75rem; }
   .profile-badge { padding-block: 0; }
+  .notification-mode select { min-height: 2.75rem; }
 }

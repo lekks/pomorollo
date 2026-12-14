@@ -110,7 +110,17 @@
       <summary>Звук и уведомления</summary>
       <label class="volume">Громкость сигнала <input id="volume" type="range" min="0" max="100" step="5"></label>
       <div class="buttons">
-        <button id="notify" type="button">Включить уведомления</button>
+        <button id="test-sound" type="button">Проверить звук</button>
+      </div>
+      <p id="sound-status" role="status"></p>
+      <label class="notification-mode">Показывать уведомления
+        <select id="notification-mode">
+          <option value="always">Всегда</option>
+          <option value="hidden">Только в скрытой вкладке</option>
+        </select>
+      </label>
+      <div class="buttons">
+        <button id="notify" type="button" disabled>Включить уведомления</button>
       </div>
       <p id="notification-status" role="status"></p>
     </details>

@@ -1,10 +1,12 @@
 import { advance, canRoll, change, displayedTotals, ranges, remaining, updateRanges } from "./timer.mjs";
 import { activeState, addProject, finishProject, loadWorkspace, quickId, renameProject, selectProject, updateActive } from "./projects.mjs";
 import { stored, saveLocal, startAccount } from "./account.mjs";
+import { notifyInterval } from "./notifications.mjs";
 
 const get = (id) => document.getElementById(id);
 const form = get("settings");
 const volume = get("volume");
+const soundStatus = get("sound-status");
 const status = get("status");
 const settingsStatus = get("settings-status");
 const rollControls = ["roll-work", "roll-rest"];
@@ -170,31 +172,38 @@ function render(now) {
   }
 }
 
-function unlockAudio() {
+async function unlockAudio() {
   try {
     audio ??= new AudioContext();
-    audio.resume().catch(() => {});
-  } catch {}
+    if (audio.state !== "running") await audio.resume();
+    return audio.state === "running";
+  } catch {
+    return false;
+  }
+}
+
+function playSignal() {
+  if (audio?.state !== "running" || settings.volume <= 0) return;
+  const start = audio.currentTime;
+  const level = settings.volume / 250;
+  [660, 880].forEach((frequency, index) => {
+    const at = start + index * 0.26;
+    const tone = audio.createOscillator();
+    const gain = audio.createGain();
+    tone.frequency.value = frequency;
+    gain.gain.setValueAtTime(0, at);
+    gain.gain.linearRampToValueAtTime(level, at + 0.015);
+    gain.gain.setValueAtTime(level, at + 0.18);
+    gain.gain.linearRampToValueAtTime(0, at + 0.23);
+    tone.connect(gain).connect(audio.destination);
+    tone.start(at);
+    tone.stop(at + 0.23);
+  });
 }
 
 function signal(phase) {
-  if (audio?.state === "running" && settings.volume > 0) {
-    const tone = audio.createOscillator();
-    const gain = audio.createGain();
-    tone.frequency.value = 660;
-    gain.gain.value = settings.volume / 500;
-    tone.connect(gain).connect(audio.destination);
-    tone.start();
-    tone.stop(audio.currentTime + 0.25);
-  }
-
-  if ("Notification" in window && Notification.permission === "granted" && document.hidden) {
-    try {
-      new Notification("Pomorollo", { body: phase === "work" ? "Время работы вышло." : "Время отдыха вышло." });
-    } catch {
-      get("notification-status").textContent = "Этот браузер не смог показать системное уведомление.";
-    }
-  }
+  notifyInterval(phase).catch((error) => console.error("Не удалось отправить уведомление Pomorollo.", error));
+  playSignal();
 }
 
 function synchronize(now, announce = true) {
@@ -387,8 +396,24 @@ profileForm.addEventListener("submit", (event) => {
 volume.value = settings.volume;
 volume.addEventListener("input", () => {
   settings.volume = Number(volume.value);
+  soundStatus.textContent = "";
   save();
 });
+
+get("test-sound").addEventListener("click", async () => {
+  if (settings.volume <= 0) {
+    soundStatus.textContent = "Увеличьте громкость сигнала.";
+    return;
+  }
+  if (!(await unlockAudio())) {
+    soundStatus.textContent = "Браузер не смог запустить звук.";
+    return;
+  }
+  soundStatus.textContent = "";
+  playSignal();
+});
+
+document.addEventListener("click", unlockAudio, { capture: true, once: true });
 
 form.addEventListener("submit", (event) => event.preventDefault());
 form.addEventListener("input", (event) => {
@@ -433,27 +458,6 @@ form.addEventListener("input", (event) => {
   render(Date.now());
 });
 
-const notify = get("notify");
-function showNotificationStatus() {
-  const permission = "Notification" in window ? Notification.permission : "unavailable";
-  notify.disabled = permission !== "default";
-  notify.textContent = {
-    default: "Включить уведомления",
-    granted: "Уведомления включены",
-    denied: "Уведомления заблокированы",
-    unavailable: "Уведомления недоступны"
-  }[permission];
-}
-
-notify.addEventListener("click", async () => {
-  try {
-    await Notification.requestPermission();
-  } catch {
-    get("notification-status").textContent = "Не удалось запросить разрешение.";
-  }
-  showNotificationStatus();
-});
-
 function tick() {
   const now = Date.now();
   synchronize(now);
@@ -476,7 +480,6 @@ startAccount(snapshot(), (data) => {
   tick();
 });
 
-showNotificationStatus();
 const now = Date.now();
 synchronize(now, false);
 renderProfileSettings();
