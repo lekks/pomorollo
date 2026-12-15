@@ -6,6 +6,8 @@ import { notifyInterval } from "./notifications.mjs";
 const get = (id) => document.getElementById(id);
 const form = get("settings");
 const volume = get("volume");
+const sound = get("sound");
+const testSound = get("test-sound");
 const soundStatus = get("sound-status");
 const status = get("status");
 const settingsStatus = get("settings-status");
@@ -18,7 +20,7 @@ let defaultRanges = stored?.defaultRanges ?? ranges;
 let profiles = stored?.profiles ?? [];
 const profileSelect = get("timer-profile");
 const mainProfileSelect = get("project-profile");
-let settings = { ...effectiveRanges(), volume: stored?.settings?.volume ?? 40 };
+let settings = { ...effectiveRanges(), volume: stored?.settings?.volume ?? 40, sound: stored?.settings?.sound ?? true };
 let audio;
 
 function save() {
@@ -183,7 +185,7 @@ async function unlockAudio() {
 }
 
 function playSignal() {
-  if (audio?.state !== "running" || settings.volume <= 0) return;
+  if (audio?.state !== "running" || !settings.sound || settings.volume <= 0) return;
   const start = audio.currentTime;
   const level = settings.volume / 250;
   [660, 880].forEach((frequency, index) => {
@@ -400,7 +402,20 @@ volume.addEventListener("input", () => {
   save();
 });
 
-get("test-sound").addEventListener("click", async () => {
+function renderSound() {
+  sound.checked = settings.sound;
+  testSound.disabled = !settings.sound;
+}
+
+sound.addEventListener("change", () => {
+  settings.sound = sound.checked;
+  renderSound();
+  save();
+});
+renderSound();
+
+testSound.addEventListener("click", async () => {
+  if (!settings.sound) return;
   if (settings.volume <= 0) {
     soundStatus.textContent = "Увеличьте громкость сигнала.";
     return;
@@ -465,14 +480,16 @@ function tick() {
 }
 
 function snapshot() {
-  return { workspace, profiles, defaultRanges, settings: { volume: settings.volume } };
+  return { workspace, profiles, defaultRanges, settings: { volume: settings.volume, sound: settings.sound } };
 }
 
 startAccount(snapshot(), (data) => {
   workspace = data.workspace;
   state = activeState(workspace);
   settings.volume = data.settings.volume;
+  settings.sound = data.settings.sound ?? true;
   volume.value = settings.volume;
+  renderSound();
   profiles = data.profiles;
   defaultRanges = data.defaultRanges;
   renderProfileSettings();

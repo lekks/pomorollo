@@ -27,7 +27,7 @@ export function createBackup(local, now = Date.now()) {
   }
   return JSON.stringify({
     format: "pomorollo", version: 1, savedAt: now,
-    data: { workspace, profiles, defaultRanges, settings: { volume: settings.volume } }
+    data: { workspace, profiles, defaultRanges, settings: { volume: settings.volume, sound: settings.sound ?? true } }
   }, null, 2);
 }
 
@@ -94,6 +94,7 @@ export function parseBackup(text) {
   checkRanges(defaultRanges);
   checkTime(settings.volume);
   check(settings.volume <= 100 && Array.isArray(profiles));
+  check(settings.sound === undefined || typeof settings.sound === "boolean");
   const profileIds = new Set();
   for (const profile of profiles) {
     checkId(profile.id, profileIds);
@@ -118,7 +119,7 @@ export function parseBackup(text) {
     if (archived.name !== undefined) checkName(archived.name);
     checkJournal(archived, archived.events, events);
   }
-  return { savedAt, data: { workspace, profiles, defaultRanges, settings: { volume: settings.volume } } };
+  return { savedAt, data: { workspace, profiles, defaultRanges, settings: { volume: settings.volume, sound: settings.sound ?? true } } };
 }
 
 export function restoreBackup(data, current) {

@@ -108,6 +108,7 @@
     </details>
     <details>
       <summary>Звук и уведомления</summary>
+      <label class="sound"><input id="sound" type="checkbox"> Звуковой сигнал</label>
       <label class="volume">Громкость сигнала <input id="volume" type="range" min="0" max="100" step="5"></label>
       <div class="buttons">
         <button id="test-sound" type="button">Проверить звук</button>
@@ -117,6 +118,7 @@
         <select id="notification-mode">
           <option value="always">Всегда</option>
           <option value="hidden">Только в скрытой вкладке</option>
+          <option value="off">Без уведомлений</option>
         </select>
       </label>
       <div class="buttons">
@@ -126,7 +128,7 @@
     </details>
     <details id="backup">
       <summary>Резервная копия</summary>
-      <p>Проекты, журнал, архив, профили и громкость. В копии текущий интервал будет на паузе.</p>
+      <p>Проекты, журнал, архив, профили, громкость и звук. В копии текущий интервал будет на паузе.</p>
       <div class="buttons">
         <button id="export-data" type="button">Скачать JSON</button>
         <button id="import-data" type="button">Восстановить из файла</button>

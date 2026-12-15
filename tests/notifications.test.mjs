@@ -69,6 +69,18 @@ test("Hidden mode skips late timer callbacks after returning and still allows a 
   assert.match(status.textContent, /только из скрытой вкладки/);
 });
 
+test("Off mode skips timer notifications and disables the test button", async (t) => {
+  const { document, button, mode, status, sent, notifyInterval } = await browser(t, { savedMode: "off" });
+  assert.equal(mode.value, "off");
+  assert.equal(button.disabled, true);
+  await notifyInterval("work");
+  document.hidden = true;
+  await notifyInterval("rest");
+  await button.dispatch("click");
+  assert.deepEqual(sent, []);
+  assert.match(status.textContent, /не будут отправляться/);
+});
+
 test("Notification delivery retries a failed worker registration", async (t) => {
   let attempts = 0;
   const { sent, notifyInterval } = await browser(t, { register: async () => {

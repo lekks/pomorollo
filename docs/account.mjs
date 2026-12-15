@@ -149,7 +149,7 @@ function switchAccount(account) {
   if (previous?.id !== account?.id) {
     panel.hidePopover();
     const saved = readSnapshot();
-    const volume = local.settings.volume;
+    const { volume, sound = true } = local.settings;
     records = saved.records;
     pending = saved.pending;
     unsaved = { ...pending };
@@ -169,7 +169,7 @@ function switchAccount(account) {
       Object.assign(unsaved, patch);
       next = transfer.next;
     }
-    local = { ...empty(), ...next, workspace: loadWorkspace(next), settings: { volume } };
+    local = { ...empty(), ...next, workspace: loadWorkspace(next), settings: { volume, sound } };
     if (account) persist();
     if (transfer && !storageFailed) localStorage.removeItem(guest);
     display(local);

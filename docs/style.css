@@ -59,7 +59,8 @@ button { min-height: 2.75rem; padding-inline: .75rem; }
 fieldset { margin-block: .75rem; }
 fieldset label { display: inline-block; margin-inline-end: .75rem; }
 fieldset input { width: 5rem; }
-.volume, .notification-mode { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.volume, .notification-mode, .sound { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.sound { margin-block: .5rem; }
 .notification-mode { margin-block: .5rem; }
 .notification-mode select { font: inherit; max-width: 100%; }
 summary { cursor: pointer; }

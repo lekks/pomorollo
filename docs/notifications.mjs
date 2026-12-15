@@ -10,7 +10,7 @@ let ready;
 let lastPermission;
 let checking = false;
 
-const savedMode = (value) => value === "hidden" ? "hidden" : "always";
+const savedMode = (value) => value === "hidden" || value === "off" ? value : "always";
 
 try {
   mode.value = savedMode(localStorage.getItem(modeKey));
@@ -37,22 +37,25 @@ window.addEventListener("storage", (event) => {
 
 function showStatus(message) {
   const permission = NotificationAPI?.permission ?? "unavailable";
-  button.disabled = checking || (permission !== "default" && permission !== "granted");
-  button.textContent = {
+  const off = mode.value === "off";
+  button.disabled = checking || off || (permission !== "default" && permission !== "granted");
+  button.textContent = off ? "Уведомления отключены" : {
     default: "Включить уведомления",
     granted: "Проверить уведомление",
     denied: "Уведомления заблокированы",
     unavailable: "Уведомления недоступны"
   }[permission];
   if (message !== undefined || lastPermission !== permission || !status.textContent) {
-    status.textContent = message ?? {
-      default: "",
-      granted: "Уведомления разрешены.",
-      denied: "Уведомления заблокированы. Разрешите их в настройках сайта в браузере.",
-      unavailable: window.isSecureContext
-        ? "Системные уведомления недоступны в этом браузере."
-        : "Для показа уведомлений откройте сайт через HTTPS или localhost."
-    }[permission];
+    status.textContent = message ?? (off
+      ? "Уведомления таймера не будут отправляться."
+      : {
+        default: "",
+        granted: "Уведомления разрешены.",
+        denied: "Уведомления заблокированы. Разрешите их в настройках сайта в браузере.",
+        unavailable: window.isSecureContext
+          ? "Системные уведомления недоступны в этом браузере."
+          : "Для показа уведомлений откройте сайт через HTTPS или localhost."
+      }[permission]);
   }
   lastPermission = permission;
 }
@@ -112,12 +115,14 @@ async function showNotification(body, tag) {
 }
 
 export async function notifyInterval(phase) {
+  if (mode.value === "off") return;
   if (mode.value === "hidden" && !document.hidden) return;
   const body = phase === "work" ? "Время работы вышло." : "Время отдыха вышло.";
   await showNotification(body, "pomorollo-timer");
 }
 
 button.addEventListener("click", async () => {
+  if (mode.value === "off") return;
   checking = true;
   showStatus();
   try {

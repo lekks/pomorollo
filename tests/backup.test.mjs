@@ -14,7 +14,7 @@ function example() {
     workspace: updateActive(workspace, running),
     profiles: [{ id: "easy", name: "Лёгкий", ranges }],
     defaultRanges: ranges,
-    settings: { volume: 0 },
+    settings: { volume: 0, sound: false },
     account: { email: "private@example.com" }
   };
 }
@@ -28,6 +28,7 @@ test("Backup freezes overdue time without pausing the original or exporting acco
   assert.equal(activeState(data.workspace).timer.mode, "paused");
   assert.equal(activeState(data.workspace).totals.work, 965000);
   assert.equal(data.settings.volume, 0);
+  assert.equal(data.settings.sound, false);
   assert(!text.includes("private@example.com"));
 });
 
@@ -46,6 +47,13 @@ test("Replacement removes stale records and replay keeps a single copy of each i
   assert.equal(reloaded.workspace.projects[0].profileId, "easy");
 });
 
+test("Older backups without a sound flag keep sound enabled", () => {
+  const copy = JSON.parse(createBackup(example(), 1000));
+  delete copy.data.settings.sound;
+  const { data } = parseBackup(JSON.stringify(copy));
+  assert.equal(data.settings.sound, true);
+});
+
 test("Invalid and incompatible files are rejected before restore", () => {
   const raw = createBackup(example(), 1000);
   for (const corrupt of [
@@ -54,7 +62,8 @@ test("Invalid and incompatible files are rejected before restore", () => {
     copy => copy.data.profiles[0].ranges.workMax = -1,
     copy => copy.data.workspace.projects[0].state.events[0].at = "bad",
     copy => copy.data.workspace.projects.push(copy.data.workspace.projects[0]),
-    copy => copy.data.workspace.archive[0].work = -10
+    copy => copy.data.workspace.archive[0].work = -10,
+    copy => copy.data.settings.sound = "yes"
   ]) {
     const copy = JSON.parse(raw);
     corrupt(copy);
