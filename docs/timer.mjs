@@ -7,11 +7,11 @@ export function initialState() {
   return { timer: idle(), totals: emptyTotals(), projectOpen: false, completedProjects: [], events: [] };
 }
 
-function log(state, type, at, phase, details) {
+function log(state, type, at, phase, details, uuid) {
   const event = { type, at, phase, ...details };
   const { timer } = state;
   if (type === "start" || type === "resume") {
-    event.id = crypto.randomUUID();
+    event.id = uuid();
     event.run = { left: timer.left, planned: timer.planned };
     state = { ...state, timer: { ...timer, runId: event.id } };
   }
@@ -47,9 +47,35 @@ function completeInterval(state, type, now) {
   return log(record(state, now), type, now, timer.phase, { ...details, ...stopDetails(timer, now) });
 }
 
+// Keep the storage format stable: overtime is a running timer with expired set.
+const running = {
+  primary: "pause", pause: "pause", "project-switch": "pause",
+  self: "pause", external: "pause", finish: "finish"
+};
+const transitions = {
+  idle: {},
+  running: { ...running, elapsed: "expire" },
+  overtime: running,
+  paused: { primary: "resume", finish: "finish" }
+};
+
+export function timerState(timer) {
+  return timer.mode === "running" && timer.expired ? "overtime" : timer.mode;
+}
+
+// One set of guards for the command handler and both interfaces.
+export function timerTransition(timer, action) {
+  if (action === "roll-work" || action === "roll-rest") {
+    return canRoll(timer, action.slice(5)) ? "roll" : null;
+  }
+  if ((action === "self" || action === "external") && timer.phase !== "work") return null;
+  const row = transitions[timerState(timer)];
+  return row && Object.hasOwn(row, action) ? row[action] : null;
+}
+
 export function advance(state, now) {
   const { timer } = state;
-  if (timer.mode !== "running" || timer.expired || remaining(timer, now) > 0) return state;
+  if (!timerTransition(timer, "elapsed") || remaining(timer, now) > 0) return state;
   return log({ ...state, timer: { ...timer, expired: true } }, "elapsed", timer.until, timer.phase);
 }
 
@@ -70,33 +96,27 @@ export function updateRanges(state, previous, next) {
   return { ...state, timer: { ...timer, canReroll: true } };
 }
 
-export function change(state, action, now, settings = ranges, random = Math.random) {
+export function change(state, action, now, settings = ranges, random = Math.random, uuid = () => crypto.randomUUID()) {
   const { timer } = state;
-  switch (action) {
-    case "roll-work":
-    case "roll-rest": {
+  const operation = action === "project" ? "project" : timerTransition(timer, action);
+  switch (operation) {
+    case "roll": {
       const phase = action === "roll-work" ? "work" : "rest";
-      if (!canRoll(timer, phase)) return state;
       const min = settings[phase + "Min"];
       const max = settings[phase + "Max"];
       const left = (min + Math.floor(random() * (max - min + 1))) * 60_000;
       const next = completeInterval(state, timer.phase === phase ? "reroll" : "switch", now);
       const rolled = log(next, "roll", now, phase, { left });
       const started = { ...rolled, projectOpen: true, timer: { phase, mode: "running", left, planned: left, until: now + left } };
-      return log(started, "start", now, phase);
+      return log(started, "start", now, phase, undefined, uuid);
     }
-    case "primary": {
-      if (timer.mode === "running") return change(state, "pause", now);
-      if (timer.mode !== "paused") return state;
+    case "resume": {
       const { phase, left, expired, canReroll } = timer;
       const next = { ...state, projectOpen: true, timer: { phase, mode: "running", left, planned: timer.planned, until: now + left, expired, canReroll } };
-      return log(next, "resume", now, phase);
+      return log(next, "resume", now, phase, undefined, uuid);
     }
     case "pause":
-    case "project-switch":
-    case "self":
-    case "external":
-      if (timer.mode !== "running" || (timer.phase !== "work" && (action === "self" || action === "external"))) return state;
+      if (action === "primary") action = "pause";
       return log({
         ...record(state, now),
         timer: { ...timer, mode: "paused", left: remaining(timer, now), reason: action }

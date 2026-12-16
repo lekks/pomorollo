@@ -1,0 +1,61 @@
+.quest {
+  --gold: #ffda92;
+  --line: #52475c;
+  background: #151626;
+  color: #fff1d9;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+}
+.quest-world { position: relative; }
+.quest-scene { display: block; width: 100%; }
+.quest-body { padding: 0 clamp(.75rem, 3vw, 1.65rem) .8rem; }
+.quest-row { display: flex; align-items: center; justify-content: center; gap: 7%; margin: .7rem 0 1.4rem; }
+.quest-die { width: 25%; max-width: 7rem; filter: drop-shadow(0 5px 12px #080717); }
+.quest-phase { font: 1.25rem Georgia, serif; color: var(--gold); }
+.quest-clock { font: 500 clamp(2.5rem, 11vw, 4.5rem)/1.15 system-ui; font-variant-numeric: tabular-nums; }
+.quest-result, .quest-stats { color: #d3c8dc; font-size: .9rem; }
+.quest-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem; }
+.quest button {
+  background: #26283f;
+  border: 1px solid #625874;
+  border-radius: .55rem;
+  color: inherit;
+  font-size: .95rem;
+  cursor: pointer;
+  padding: .5rem;
+}
+.quest button:disabled { opacity: .48; cursor: default; }
+.quest button:enabled:hover { border-color: var(--gold); filter: brightness(1.15); }
+.quest button:focus-visible { outline: 2px solid white; }
+.quest [data-action="roll-work"] { background: #f5ca83; border-color: var(--gold); color: #33202a; font-weight: 650; }
+.quest [data-action="roll-rest"] { background: #294549; border-color: #609190; color: #cef6e9; font-weight: 650; }
+.quest small { display: block; margin-top: .15rem; font-weight: 400; }
+.quest-stats { text-align: center; margin: .8rem 0; }
+.quest-footer { border-top: 1px solid var(--line); display: flex; gap: .5rem; align-items: center; justify-content: space-between; padding-top: .6rem; }
+.quest-progress { color: var(--gold); font-size: .875rem; }
+.quest [data-action="project"] { background: transparent; border-color: transparent; text-decoration: underline; font-size: .85rem; }
+.quest .quest-skip { position: absolute; top: .25rem; right: .25rem; font-size: .8rem; background: #151626de; }
+.quest-flash, .quest-fire { opacity: 0; }
+.quest:is([data-scene="resting"], [data-scene="restPaused"], [data-scene="rollingRest"]) .quest-fire { opacity: 1; }
+.quest:is([data-scene="resting"], [data-scene="restPaused"], [data-scene="rollingRest"], [data-scene="victory"]) .quest-shadow { opacity: 0; }
+.quest:is([data-scene="interrupted"], [data-scene="restPaused"]) .quest-scene { filter: saturate(.35) brightness(.8); }
+@media (prefers-reduced-motion: no-preference) {
+  .quest[data-scene="victory"] .quest-flash { animation: quest-victory .45s ease-out; }
+  .quest[data-scene="combat"] .quest-hero { animation: quest-step 1.35s ease-in-out; }
+  .quest[data-scene="combat"] .quest-shadow { animation: quest-fade 1.35s ease-in-out; }
+  .quest[data-scene="combat"] .quest-flash { animation: quest-light 1.35s ease-in-out; }
+}
+@keyframes quest-victory { from { opacity: 1; translate: 0 0; } to { opacity: 0; translate: 0 -35px; } }
+@keyframes quest-step { 22% { transform: translate(-9px, 0); } 42%,55% { transform: translate(82px,-5px); } }
+@keyframes quest-fade { 40% { transform: none; } 100% { transform: translate(34px,-12px); opacity: 0; } }
+@keyframes quest-light { 35%,68% { opacity: 0; } 44% { opacity: 1; } }
+@media (max-width: 32rem) {
+  .quest button { font-size: .85rem; padding: .35rem; }
+  .quest-row { margin: .5rem 0 1rem; }
+  .quest-phase { font-size: 1.05rem; }
+  .quest-scene { width: 130%; margin-inline: -15%; }
+}
+.quest-progress progress { display: block; width: 100%; height: .45rem; accent-color: var(--gold); }
+.quest-progress span { white-space: nowrap; }

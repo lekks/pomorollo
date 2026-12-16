@@ -81,3 +81,13 @@ summary { cursor: pointer; }
   .profile-badge { padding-block: 0; }
   .notification-mode select { min-height: 2.75rem; }
 }
+#skin { margin-inline: auto .5rem; min-height: 2rem; font: inherit; max-width: 32%; }
+header { flex-wrap: wrap; }
+#profile-slot:not(:empty) { display: flex; justify-content: end; }
+#profile-slot:has(.profile-badge) { margin-top: 1rem; }
+#skin-message:not(:empty) { margin-block: .5rem; }
+@media (max-width: 26rem) {
+  h1 { font-size: 6.3vw; }
+  #skin { font-size: .875rem; margin-right: .25rem; }
+  #account-toggle { padding-inline: .25rem; font-size: .875rem; }
+}

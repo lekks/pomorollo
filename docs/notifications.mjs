@@ -1,12 +1,9 @@
+import { createNotificationService } from "./notification-service.mjs";
 const modeKey = "pomorollo.notifications.mode";
 const mode = document.getElementById("notification-mode");
 const button = document.getElementById("notify");
 const status = document.getElementById("notification-status");
 const NotificationAPI = window.isSecureContext ? window.Notification : undefined;
-const workers = NotificationAPI ? navigator.serviceWorker : undefined;
-const timedOut = Symbol("notification timeout");
-
-let ready;
 let lastPermission;
 let checking = false;
 
@@ -60,59 +57,7 @@ function showStatus(message) {
   lastPermission = permission;
 }
 
-async function withTimeout(promise) {
-  let timeout;
-  try {
-    return await Promise.race([
-      promise,
-      new Promise((resolve) => { timeout = setTimeout(() => resolve(timedOut), 3000); })
-    ]);
-  } finally {
-    clearTimeout(timeout);
-  }
-}
-
-function prepareWorker() {
-  ready ??= workers?.register(new URL("./notification-worker.js", import.meta.url))
-    .then(() => workers.ready)
-    .catch(() => {
-      ready = undefined;
-      return null;
-    });
-  return ready;
-}
-
-async function showNotification(body, tag) {
-  if (NotificationAPI?.permission !== "granted") return false;
-  const options = { body, tag };
-  const workerReady = prepareWorker();
-  if (workerReady) {
-    try {
-      const registration = await withTimeout(workerReady);
-      if (registration && registration !== timedOut) {
-        const result = await withTimeout(registration.showNotification("Pomorollo", options));
-        if (result === timedOut) {
-          showStatus("Браузер не подтвердил показ уведомления.");
-          return false;
-        }
-        return true;
-      }
-    } catch {
-      // Some desktop browsers can still show a notification from the page.
-    }
-  }
-  try {
-    const notification = new NotificationAPI("Pomorollo", options);
-    notification.onclick = () => {
-      window.focus();
-      notification.close();
-    };
-    return true;
-  } catch {
-    showStatus("Не удалось показать системное уведомление. Проверьте настройки уведомлений браузера и системы.");
-    return false;
-  }
-}
+const { prepareWorker, showNotification } = createNotificationService(showStatus);
 
 export async function notifyInterval(phase) {
   if (mode.value === "off") return;

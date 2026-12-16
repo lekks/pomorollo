@@ -12,6 +12,7 @@
   <main>
     <header>
       <h1>Pomorollo</h1>
+      <select id="skin" aria-label="Интерфейс"></select>
       <button id="account-toggle" type="button" popovertarget="account-panel">Войти</button>
       <div id="account-panel" popover>
         <small id="sync-status" role="status">Данные в этом браузере</small>
@@ -43,10 +44,16 @@
         </div>
       </form>
     </dialog>
+    <div id="skin-message" role="status"></div>
+    <div id="profile-slot">
+        <label class="profile-badge">Профиль: <select id="project-profile"><option value="">Без профиля</option></select></label>
+    </div>
+    <div id="screen"></div>
+    <template id="classic-template">
     <section aria-labelledby="phase">
       <div class="timer-heading">
         <h2 id="phase">Выбери интервал</h2>
-        <label class="profile-badge">Профиль: <select id="project-profile"><option value="">Без профиля</option></select></label>
+        <span data-profile-slot></span>
       </div>
       <p id="clock" role="timer">—:—</p>
       <p id="status" role="status">Брось кубик на работу или отдых.</p>
@@ -64,6 +71,7 @@
       <p id="stats"></p>
       <p id="last-project" hidden></p>
     </section>
+    </template>
     <details id="timer-settings">
       <summary>Настройки профиля</summary>
       <div class="buttons profile-controls">
